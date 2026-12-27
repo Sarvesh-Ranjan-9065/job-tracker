@@ -1,0 +1,19 @@
+Role: Systems & DevOps Intern
+Company: CloudSample Labs
+Type: intern
+Work Mode: onsite
+Source: campus_placement
+
+About the Role:
+Support our infrastructure team in automating builds, monitoring local and
+cloud Linux hosts, and improving CI reliability.
+
+Responsibilities:
+- Maintain Linux environments, shell scripts, and containerized local setups.
+- Improve automated testing and backup workflows with clear error reporting.
+- Investigate build failures and document repeatable runbooks.
+
+Requirements:
+- Hands-on comfort with Linux, Git, and scripting (Bash, Python, or Go).
+- Basic understanding of Docker, networking, and databases.
+- Strong attention to safety, backups, and reproducible builds.

@@ -1,0 +1,20 @@
+Role: Backend Engineering Intern
+Company: AnonTech Systems
+Type: intern
+Work Mode: remote
+Source: company_portal
+
+About the Role:
+We are looking for a Backend Engineering Intern to help build and maintain
+reliable HTTP APIs and internal developer tools.
+
+Responsibilities:
+- Build and test RESTful services in Go or Python.
+- Write clean SQL queries and manage schema migrations for SQLite/PostgreSQL.
+- Add unit and integration tests to reduce production regressions.
+- Collaborate with engineers via Git pull requests and code reviews.
+
+Requirements:
+- Strong fundamentals in data structures, algorithms, and Linux CLI usage.
+- Familiarity with Go, Python, or C++ and relational databases.
+- Experience with Docker and automated testing is a plus.

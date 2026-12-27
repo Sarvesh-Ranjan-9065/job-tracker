@@ -1,0 +1,19 @@
+Role: Junior Full-Stack Developer
+Company: Example Web Co
+Type: full-time
+Work Mode: hybrid
+Source: job_board
+
+About the Role:
+Join our small product team building internal dashboards and customer-facing
+web tools with simple, maintainable server-rendered architectures.
+
+Responsibilities:
+- Implement backend endpoints and HTML/template views for CRUD workflows.
+- Design clean relational schemas and optimize slow database queries.
+- Write clear documentation and participate in weekly sprint reviews.
+
+Requirements:
+- Comfort with at least one backend language (Go, Python, or Node.js).
+- Working knowledge of HTML, CSS, SQL, and Git.
+- Bonus: experience with HTMX, Tailwind, or lightweight frontend tooling.

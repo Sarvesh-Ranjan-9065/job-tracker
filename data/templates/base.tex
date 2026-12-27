@@ -1,0 +1,82 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[left=0.55in,right=0.55in,top=0.5in,bottom=0.5in]{geometry}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[T1]{fontenc}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+
+\titleformat{\section}{\large\bfseries\scshape}{}{0em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+
+\setlist[itemize]{leftmargin=1.4em,itemsep=1.5pt,topsep=2pt,parsep=0pt}
+
+\begin{document}
+
+[[.ContactHeader]]
+
+[[if and .Profile.Summary.Enabled .Profile.Summary.Text]]
+\section*{Summary}
+[[tex .Profile.Summary.Text]]
+[[end]]
+
+[[if .Profile.Education]]
+\section*{Education}
+[[range .Profile.Education]]
+\textbf{[[tex .Institution]]} \hfill [[tex .DateRange]] \\
+\textit{[[tex .Degree]]}[[if .Score]] $\cdot$ [[tex .Score]][[end]] \hfill [[if .Location]][[tex .Location]][[end]]
+[[if .Bullets]]
+\begin{itemize}
+[[range .Bullets]]  \item [[tex .Text]]
+[[end]]\end{itemize}
+[[end]]
+\vspace{3pt}
+[[end]]
+[[end]]
+
+[[if .Profile.Skills]]
+\section*{Technical Skills}
+\begin{itemize}[leftmargin=0em,label={}]
+[[range .Profile.Skills]]  \item \textbf{[[tex .Category]]:} [[joinTex .Items]]
+[[end]]\end{itemize}
+[[end]]
+
+[[if .Profile.Experience]]
+\section*{Experience}
+[[range .Profile.Experience]]
+\textbf{[[tex .Role]]} --- [[tex .Company]] \hfill [[tex .DateRange]] \\
+[[if .Location]]\textit{[[tex .Location]]}[[end]]
+[[if .Bullets]]
+\begin{itemize}
+[[range .Bullets]]  \item [[tex .Text]]
+[[end]]\end{itemize}
+[[end]]
+\vspace{3pt}
+[[end]]
+[[end]]
+
+[[if .Profile.Projects]]
+\section*{Projects}
+[[range .Profile.Projects]]
+\textbf{[[tex .Name]]}[[if .Tech]] | \textit{[[tex .Tech]]}[[end]][[if .LinkURL]] | \href{[[urlSafe .LinkURL]]}{[[if .LinkLabel]][[tex .LinkLabel]][[else]]Link[[end]]}[[end]] \hfill [[tex .DateRange]]
+[[if .Bullets]]
+\begin{itemize}
+[[range .Bullets]]  \item [[tex .Text]]
+[[end]]\end{itemize}
+[[end]]
+\vspace{3pt}
+[[end]]
+[[end]]
+
+[[if .Profile.Achievements]]
+\section*{Achievements}
+\begin{itemize}
+[[range .Profile.Achievements]]  \item [[tex .Text]]
+[[end]]\end{itemize}
+[[end]]
+
+\end{document}

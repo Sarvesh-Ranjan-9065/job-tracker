@@ -12,6 +12,8 @@ data/backups/
 data/profile/*.yaml
 data/profile/*.yml
 !data/profile/*.example.yaml
+data/personal.env
+!data/personal.env.example
 data/templates/contact.tex
 data/templates/*.local.tex
 data/drafts/*

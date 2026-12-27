@@ -12,7 +12,7 @@ internal/
   db/                   SQLite (WAL) connection, migrations/, VACUUM INTO backup
   profile/              Master YAML profile loader & ID/field validator
   resume/               Safe LaTeX escaping, bold spans, template render, latexmk build
-  tailor/               PII redaction, model interface, diff validator (Phase 2)
+  tailor/               PII redaction, Gemini provider, validator, snapshot writer (Phase 2)
   web/                  HTTP handlers, HTML templates/, static/ assets (Phase 3)
 data/
   profile/              Master YAML profile (personal *.yaml gitignored; example tracked)
@@ -45,3 +45,21 @@ make build-pdf    # compiles data/drafts/base.pdf via latexmk
 ```
 
 Note: `latexmk` / TeX Live is required for `make build-pdf` (on Arch: `sudo pacman -S texlive-latex texlive-latexextra texlive-fontsrecommended texlive-binextra`).
+
+## Phase 2 Tailoring CLI
+
+```bash
+# Run Phase 2 unit tests
+make test-tailor
+
+# Preview PII-redacted request without calling Gemini
+make tailor-dry
+
+# Run tailoring against a job description (requires GEMINI_API_KEY)
+export GEMINI_API_KEY="your-api-key"
+go run ./cmd/job-tracker tailor -jd data/fixtures/01_backend_intern.txt -out data/drafts/backend_intern.tex
+```
+
+Optional environment variables:
+- `GEMINI_API_KEY`: required for live Gemini API calls (sent via `x-goog-api-key` header).
+- `GEMINI_MODEL`: optional model override (default: `gemini-2.5-flash`).

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} - Job Tracker</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="/">Job Tracker</a>
+      <nav class="nav">
+        <a href="/">Applications</a>
+        <a href="/applications/new">New Application</a>
+        <a href="/export.csv">Export CSV</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    {{if .Notice}}<div class="alert alert-notice">{{.Notice}}</div>{{end}}
+    {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+    {{template "content" .}}
+  </main>
+</body>
+</html>

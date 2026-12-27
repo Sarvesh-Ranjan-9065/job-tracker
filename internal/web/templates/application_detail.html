@@ -1,0 +1,190 @@
+{{define "content"}}
+<div class="page-header">
+  <div>
+    <h1>{{.App.Company}} - {{.App.Role}}</h1>
+    <p class="muted">
+      Application #{{.App.ID}}
+      <span class="badge status-{{.App.Status}}">{{.App.Status}}</span>
+      {{if gt .SubmittedDocID 0}}
+        <a class="badge badge-locked" href="/drafts/{{.SubmittedDocID}}/pdf" target="_blank">Submitted Resume #{{.SubmittedDocID}}</a>
+      {{end}}
+    </p>
+  </div>
+  <a class="btn" href="/">Back to Applications</a>
+</div>
+
+<section class="card">
+  <div class="section-head">
+    <h2>Quick Status Update</h2>
+  </div>
+  <form class="inline-form" method="post" action="/applications/{{.App.ID}}/status">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <select name="status">
+      {{range .Statuses}}
+        <option value="{{.}}" {{if eq $.App.Status .}}selected{{end}}>{{.}}</option>
+      {{end}}
+    </select>
+    <button class="btn btn-primary" type="submit">Update Status</button>
+    <span class="muted small">Stages can be skipped; rejected is allowed from any stage. Every change is logged below.</span>
+  </form>
+</section>
+
+<section class="card">
+  <div class="section-head">
+    <h2>Resume Drafts</h2>
+    <div class="actions">
+      <form method="post" action="/applications/{{.App.ID}}/drafts/manual">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button class="btn btn-primary" type="submit">New Manual Draft (No AI)</button>
+      </form>
+      <form method="post" action="/applications/{{.App.ID}}/drafts/tailor">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button class="btn" type="submit">Generate AI Draft</button>
+      </form>
+    </div>
+  </div>
+
+  {{if .Documents}}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Kind</th>
+          <th>Model</th>
+          <th>Hash</th>
+          <th>Created</th>
+          <th>State</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Documents}}
+        <tr>
+          <td>#{{.ID}}</td>
+          <td>{{.Kind}}</td>
+          <td>{{.Model}}</td>
+          <td class="mono small">{{if .ContentHash}}{{shortHash .ContentHash}}{{else}}-{{end}}</td>
+          <td class="muted small">{{.CreatedAt}}</td>
+          <td>
+            {{if .Submitted}}
+              <span class="badge badge-locked">Submitted (Locked)</span>
+            {{else}}
+              <span class="badge">Draft</span>
+            {{end}}
+          </td>
+          <td class="actions-cell">
+            <a class="btn btn-sm" href="/drafts/{{.ID}}">{{if .Submitted}}View{{else}}Review / Edit{{end}}</a>
+            {{if .PDFPath}}<a class="btn btn-sm btn-ghost" href="/drafts/{{.ID}}/pdf" target="_blank">PDF</a>{{end}}
+            {{if .TexPath}}<a class="btn btn-sm btn-ghost" href="/drafts/{{.ID}}/tex" target="_blank">TeX</a>{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="muted">No drafts yet. Create a manual draft (zero AI cost) or generate an AI-assisted draft from the pasted job description.</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Application Details</h2>
+  <form class="form-grid" method="post" action="/applications/{{.App.ID}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+    <label>Company
+      <input type="text" name="company" value="{{.App.Company}}" required>
+    </label>
+    <label>Role
+      <input type="text" name="role" value="{{.App.Role}}" required>
+    </label>
+    <label>Status
+      <select name="status">
+        {{range .Statuses}}
+          <option value="{{.}}" {{if eq $.App.Status .}}selected{{end}}>{{.}}</option>
+        {{end}}
+      </select>
+    </label>
+    <label>Type
+      <select name="type">
+        <option value="">Unknown</option>
+        {{range .Types}}
+          <option value="{{.}}" {{if eq $.App.Type .}}selected{{end}}>{{.}}</option>
+        {{end}}
+      </select>
+    </label>
+    <label>Work Mode
+      <select name="work_mode">
+        <option value="">Unknown</option>
+        {{range .WorkModes}}
+          <option value="{{.}}" {{if eq $.App.WorkMode .}}selected{{end}}>{{.}}</option>
+        {{end}}
+      </select>
+    </label>
+    <label>Source
+      <input type="text" name="source" value="{{.App.Source}}">
+    </label>
+    <label>Job Link
+      <input type="url" name="job_link" value="{{.App.JobLink}}">
+    </label>
+    <label>Company Website
+      <input type="url" name="company_site" value="{{.App.CompanySite}}">
+    </label>
+    <label>Package
+      <input type="text" name="package" value="{{.App.Package}}">
+    </label>
+    <label>Email Used
+      <input type="text" name="email_used" value="{{.App.EmailUsed}}">
+    </label>
+    <label>Saved Date
+      <input type="date" name="saved_date" value="{{.App.SavedDate}}">
+    </label>
+    <label>Applied Date
+      <input type="date" name="applied_date" value="{{.App.AppliedDate}}">
+    </label>
+    <label>Expiry Date
+      <input type="date" name="expiry_date" value="{{.App.ExpiryDate}}">
+    </label>
+    <label class="span-2">Job Description
+      <textarea name="jd_text" rows="8">{{.App.JDText}}</textarea>
+    </label>
+    <label class="span-2">Notes
+      <textarea name="notes" rows="3">{{.App.Notes}}</textarea>
+    </label>
+    <div class="span-2">
+      <button class="btn btn-primary" type="submit">Save Details</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Status History</h2>
+  {{if .History}}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>From</th>
+          <th>To</th>
+          <th>Origin</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .History}}
+        <tr>
+          <td class="muted">{{if .OldStatus}}{{.OldStatus}}{{else}}new{{end}}</td>
+          <td><span class="badge status-{{.NewStatus}}">{{.NewStatus}}</span></td>
+          <td>{{.Origin}}</td>
+          <td class="mono small">{{.ChangedAt}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="muted">No status changes recorded.</p>
+  {{end}}
+</section>
+{{end}}

@@ -1,0 +1,78 @@
+{{define "content"}}
+<div class="page-header">
+  <h1>Applications</h1>
+  <div class="actions">
+    <a class="btn btn-primary" href="/applications/new">New Application</a>
+    <a class="btn" href="/export.csv?q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">Export Filtered CSV</a>
+  </div>
+</div>
+
+<form class="filter-bar" method="get" action="/">
+  <input type="text" name="q" value="{{.Filter.Query}}" placeholder="Search company, role, source, notes">
+  <select name="status">
+    <option value="">All statuses</option>
+    {{range .Statuses}}
+      <option value="{{.}}" {{if eq $.Filter.Status .}}selected{{end}}>{{.}}</option>
+    {{end}}
+  </select>
+  <select name="type">
+    <option value="">All types</option>
+    {{range .Types}}
+      <option value="{{.}}" {{if eq $.Filter.Type .}}selected{{end}}>{{.}}</option>
+    {{end}}
+  </select>
+  <select name="work_mode">
+    <option value="">All work modes</option>
+    {{range .WorkModes}}
+      <option value="{{.}}" {{if eq $.Filter.WorkMode .}}selected{{end}}>{{.}}</option>
+    {{end}}
+  </select>
+  <button class="btn" type="submit">Filter</button>
+  <a class="btn btn-ghost" href="/">Reset</a>
+</form>
+
+{{if .Applications}}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Company</th>
+        <th>Role</th>
+        <th>Status</th>
+        <th>Type / Mode</th>
+        <th>Dates</th>
+        <th>Drafts</th>
+        <th>Submitted PDF</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Applications}}
+      <tr>
+        <td><a class="row-link" href="/applications/{{.ID}}">{{.Company}}</a></td>
+        <td>{{.Role}}</td>
+        <td><span class="badge status-{{.Status}}">{{.Status}}</span></td>
+        <td class="muted">{{if .Type}}{{.Type}}{{else}}-{{end}} / {{if .WorkMode}}{{.WorkMode}}{{else}}-{{end}}</td>
+        <td class="muted">
+          {{if .AppliedDate}}Applied {{.AppliedDate}}{{else if .SavedDate}}Saved {{.SavedDate}}{{else}}-{{end}}
+          {{if .ExpiryDate}}<div class="small">Due {{.ExpiryDate}}</div>{{end}}
+        </td>
+        <td>{{.DraftCount}}</td>
+        <td>
+          {{if gt .SubmittedDocID 0}}
+            <a class="badge badge-locked" href="/drafts/{{.SubmittedDocID}}/pdf" target="_blank">Locked #{{.SubmittedDocID}}</a>
+          {{else}}
+            <span class="muted">None</span>
+          {{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="empty-state">
+  <p>No applications match the current filters.</p>
+  <a class="btn btn-primary" href="/applications/new">Add your first application</a>
+</div>
+{{end}}
+{{end}}

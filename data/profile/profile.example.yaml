@@ -1,0 +1,75 @@
+# Copy this file to data/profile/profile.yaml and fill in your real details.
+# Keep PII (name, phone, email, personal profile links) out of this file;
+# put those only in data/templates/contact.tex (gitignored).
+
+summary:
+  enabled: false
+  text: ""
+
+rules:
+  max_pages: 1
+  min_items:
+    education: 1
+    experience: 1
+    projects: 1
+  min_bullets_per_item:
+    experience: 2
+    projects: 1
+
+education:
+  - id: edu_01
+    institution: Example Institute of Technology
+    degree: B.Tech in Computer Science and Engineering
+    location: City, State
+    date_range: 2023 - 2027
+    score: "CGPA: 8.5/10"
+    priority: 100
+    bullets: []
+
+skills:
+  - id: skill_lang
+    category: Languages
+    items: [Go, Python, SQL, C++]
+    priority: 100
+  - id: skill_backend
+    category: Backend & Tools
+    items: [HTTP/REST, SQLite, PostgreSQL, Docker, Linux, Git]
+    priority: 90
+
+experience:
+  - id: exp_01
+    role: Software Engineering Intern
+    company: Example Labs
+    location: Remote
+    date_range: May 2026 - Jul 2026
+    priority: 100
+    bullets:
+      - id: exp_01_b1
+        priority: 100
+        tags: [go, sqlite, api]
+        text: Built a local REST service in Go and SQLite to track internal build metrics across 12 repositories.
+      - id: exp_01_b2
+        priority: 80
+        tags: [testing, ci]
+        text: Added automated integration tests that cut regression triage time by 30%.
+
+projects:
+  - id: proj_01
+    name: Local Job Tracker
+    tech: Go, HTMX, SQLite, LaTeX
+    date_range: 2026
+    priority: 95
+    bullets:
+      - id: proj_01_b1
+        priority: 100
+        tags: [go, sqlite, htmx]
+        text: Built a localhost-only Go and HTMX application using SQLite WAL mode to manage applications and versioned PDF drafts.
+      - id: proj_01_b2
+        priority: 75
+        tags: [latex, safety]
+        text: Implemented token-safe LaTeX escaping and a bounded page-limit loop for one-page resume generation.
+
+achievements:
+  - id: ach_01
+    priority: 60
+    text: Solved 300+ data structures and algorithms problems across coding platforms.

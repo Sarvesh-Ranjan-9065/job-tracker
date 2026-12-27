@@ -32,6 +32,8 @@ data/drafts/*
 .env
 .env.*
 *.token
+.api_token
+data/.api_token
 
 # OS / editor
 .DS_Store

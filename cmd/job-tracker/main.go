@@ -10,11 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 
+	"job-tracker/internal/config"
 	"job-tracker/internal/db"
 	"job-tracker/internal/personal"
 	"job-tracker/internal/profile"
 	"job-tracker/internal/resume"
+	"job-tracker/internal/store"
 	"job-tracker/internal/tailor"
+	"job-tracker/internal/web"
 )
 
 func main() {
@@ -33,6 +36,8 @@ func main() {
 		err = runBuild(ctx, os.Args[2:])
 	case "tailor":
 		err = runTailor(ctx, os.Args[2:])
+	case "serve":
+		err = runServe(ctx, os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 		return
@@ -54,7 +59,8 @@ func usage() {
 Usage:
   job-tracker init-db [-db data/tracker.db]
   job-tracker build   [-profile path] [-personal path] [-template data/templates/base.tex] [-out data/drafts/base.tex] [-tex-only]
-  job-tracker tailor  -jd path [-profile path] [-personal path] [-template data/templates/base.tex] [-out data/drafts/tailored.tex] [-snapshot path] [-max-passes 3] [-redact term1,term2] [-tex-only] [-dry-run]`)
+  job-tracker tailor  -jd path [-profile path] [-personal path] [-template data/templates/base.tex] [-out data/drafts/tailored.tex] [-snapshot path] [-max-passes 3] [-redact term1,term2] [-tex-only] [-dry-run]
+  job-tracker serve   [-port 47311] [-db data/tracker.db] [-profile path] [-personal path] [-template data/templates/base.tex] [-drafts data/drafts]`)
 }
 
 func runInitDB(ctx context.Context, args []string) error {
@@ -165,13 +171,13 @@ func runTailor(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	store, err := personal.Load(resolvedPersonal)
+	pStore, err := personal.Load(resolvedPersonal)
 	if err != nil {
 		return err
 	}
 
 	// Always scrub personal.env values if they appear inside the JD or profile text.
-	extraTerms := store.RedactionTerms()
+	extraTerms := pStore.RedactionTerms()
 	if *redactCSV != "" {
 		for _, part := range strings.Split(*redactCSV, ",") {
 			if trimmed := strings.TrimSpace(part); trimmed != "" {
@@ -225,7 +231,7 @@ func runTailor(ctx context.Context, args []string) error {
 	}
 
 	if *texOnly {
-		tex, err := resume.Render(result.Profile, *templatePath, store)
+		tex, err := resume.Render(result.Profile, *templatePath, pStore)
 		if err != nil {
 			return err
 		}
@@ -239,7 +245,7 @@ func runTailor(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	compileRes, err := resume.CompileWithPageLimit(ctx, result.Profile, *templatePath, store, *outTex, *maxPasses)
+	compileRes, err := resume.CompileWithPageLimit(ctx, result.Profile, *templatePath, pStore, *outTex, *maxPasses)
 	if err != nil {
 		return err
 	}
@@ -252,6 +258,53 @@ func runTailor(ctx context.Context, args []string) error {
 		fmt.Printf("warning: %s\n", compileRes.Warning)
 	}
 	return nil
+}
+
+func runServe(ctx context.Context, args []string) error {
+	cfg, err := config.LoadFromEnv()
+	if err != nil {
+		return err
+	}
+
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	port := fs.Int("port", cfg.Port, "TCP port to listen on (always bound to 127.0.0.1)")
+	dbPath := fs.String("db", cfg.DBPath, "SQLite database path")
+	profilePath := fs.String("profile", cfg.ProfilePath, "master YAML profile path")
+	personalPath := fs.String("personal", cfg.PersonalPath, "local personal.env path")
+	templatePath := fs.String("template", cfg.TemplatePath, "LaTeX template path")
+	draftsDir := fs.String("drafts", cfg.DraftsDir, "directory for generated drafts")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	cfg.Host = config.DefaultHost
+	cfg.Port = *port
+	cfg.DBPath = *dbPath
+	cfg.ProfilePath = *profilePath
+	cfg.PersonalPath = *personalPath
+	cfg.TemplatePath = *templatePath
+	cfg.DraftsDir = *draftsDir
+
+	apiToken, err := cfg.LoadOrCreateAPIToken()
+	if err != nil {
+		return err
+	}
+
+	conn, err := db.Open(ctx, cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	srv, err := web.NewServer(cfg, store.New(conn), apiToken)
+	if err != nil {
+		return err
+	}
+
+	httpSrv := srv.HTTPServer()
+	fmt.Printf("job-tracker listening on http://%s (db=%s, profile=%s, personal=%s)\n",
+		cfg.Addr(), cfg.DBPath, cfg.ProfilePath, cfg.PersonalPath)
+	return httpSrv.ListenAndServe()
 }
 
 func pickFile(explicit, preferred, fallback string) string {

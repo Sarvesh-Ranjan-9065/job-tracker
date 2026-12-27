@@ -37,6 +37,8 @@ type Config struct {
 	DraftsDir string
 	// BackupDir is the local directory used for SQLite backups.
 	BackupDir string
+	// OffDiskBackupDir is an optional separate disk or synced folder for off-disk backups.
+	OffDiskBackupDir string
 	// TokenPath is the local file storing the API token for future extension routes.
 	TokenPath string
 }
@@ -83,6 +85,9 @@ func LoadFromEnv() (Config, error) {
 	}
 	if v := strings.TrimSpace(os.Getenv("JT_BACKUP_DIR")); v != "" {
 		cfg.BackupDir = v
+	}
+	if v := strings.TrimSpace(os.Getenv("JT_OFFDISK_BACKUP_DIR")); v != "" {
+		cfg.OffDiskBackupDir = v
 	}
 	if v := strings.TrimSpace(os.Getenv("JT_TOKEN_PATH")); v != "" {
 		cfg.TokenPath = v

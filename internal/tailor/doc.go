@@ -1,2 +1,3 @@
-// Package tailor handles PII redaction, LLM provider calls, and non-blocking rewrite validation.
+// Package tailor implements PII redaction, LLM provider integration,
+// non-blocking validation of rewritten bullets, and profile selection application.
 package tailor

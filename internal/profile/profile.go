@@ -12,76 +12,91 @@ import (
 // Personal contact info (name, phone, email, profile links) stays isolated
 // in the local LaTeX contact header and is intentionally absent here.
 type Profile struct {
-	Summary      Summary       `yaml:"summary"`
-	Rules        Rules         `yaml:"rules"`
-	Education    []Education   `yaml:"education"`
-	Skills       []SkillGroup  `yaml:"skills"`
-	Experience   []Experience  `yaml:"experience"`
-	Projects     []Project     `yaml:"projects"`
-	Achievements []Achievement `yaml:"achievements"`
+	Summary      Summary       `yaml:"summary" json:"summary"`
+	Rules        Rules         `yaml:"rules" json:"rules"`
+	Education    []Education   `yaml:"education" json:"education"`
+	Skills       []SkillGroup  `yaml:"skills" json:"skills"`
+	Experience   []Experience  `yaml:"experience" json:"experience"`
+	Projects     []Project     `yaml:"projects" json:"projects"`
+	Achievements []Achievement `yaml:"achievements" json:"achievements"`
 }
 
+// Summary holds optional summary text shown above education when enabled.
 type Summary struct {
-	Enabled bool   `yaml:"enabled"`
-	Text    string `yaml:"text"`
+	Enabled bool   `yaml:"enabled" json:"enabled"`
+	Text    string `yaml:"text" json:"text"`
 }
 
+// Rules defines page limits and minimum retained counts for trimming.
 type Rules struct {
-	MaxPages          int            `yaml:"max_pages"`
-	MinItems          map[string]int `yaml:"min_items"`
-	MinBulletsPerItem map[string]int `yaml:"min_bullets_per_item"`
+	MaxPages          int            `yaml:"max_pages" json:"max_pages"`
+	MinItems          map[string]int `yaml:"min_items" json:"min_items"`
+	MinBulletsPerItem map[string]int `yaml:"min_bullets_per_item" json:"min_bullets_per_item"`
 }
 
+// TextSpan represents a contiguous segment of bullet text with optional bold emphasis.
+// Spans are populated in memory by the tailoring engine and are not stored in the master YAML.
+type TextSpan struct {
+	Text string `json:"text"`
+	Bold bool   `json:"bold,omitempty"`
+}
+
+// Bullet represents a single achievement or responsibility line with a stable ID.
 type Bullet struct {
-	ID       string   `yaml:"id"`
-	Priority int      `yaml:"priority"`
-	Tags     []string `yaml:"tags,omitempty"`
-	Text     string   `yaml:"text"`
+	ID       string     `yaml:"id" json:"id"`
+	Priority int        `yaml:"priority" json:"priority"`
+	Tags     []string   `yaml:"tags,omitempty" json:"tags,omitempty"`
+	Text     string     `yaml:"text" json:"text"`
+	Spans    []TextSpan `yaml:"-" json:"spans,omitempty"`
 }
 
+// Education represents a single academic entry in the master profile.
 type Education struct {
-	ID          string   `yaml:"id"`
-	Institution string   `yaml:"institution"`
-	Degree      string   `yaml:"degree"`
-	Location    string   `yaml:"location,omitempty"`
-	DateRange   string   `yaml:"date_range"`
-	Score       string   `yaml:"score,omitempty"`
-	Priority    int      `yaml:"priority"`
-	Bullets     []Bullet `yaml:"bullets,omitempty"`
+	ID          string   `yaml:"id" json:"id"`
+	Institution string   `yaml:"institution" json:"institution"`
+	Degree      string   `yaml:"degree" json:"degree"`
+	Location    string   `yaml:"location,omitempty" json:"location,omitempty"`
+	DateRange   string   `yaml:"date_range" json:"date_range"`
+	Score       string   `yaml:"score,omitempty" json:"score,omitempty"`
+	Priority    int      `yaml:"priority" json:"priority"`
+	Bullets     []Bullet `yaml:"bullets,omitempty" json:"bullets,omitempty"`
 }
 
+// SkillGroup represents a labeled list of skills with a shared selection ID.
 type SkillGroup struct {
-	ID       string   `yaml:"id"`
-	Category string   `yaml:"category"`
-	Items    []string `yaml:"items"`
-	Priority int      `yaml:"priority"`
+	ID       string   `yaml:"id" json:"id"`
+	Category string   `yaml:"category" json:"category"`
+	Items    []string `yaml:"items" json:"items"`
+	Priority int      `yaml:"priority" json:"priority"`
 }
 
+// Experience represents a work or internship role and its associated bullets.
 type Experience struct {
-	ID        string   `yaml:"id"`
-	Role      string   `yaml:"role"`
-	Company   string   `yaml:"company"`
-	Location  string   `yaml:"location,omitempty"`
-	DateRange string   `yaml:"date_range"`
-	Priority  int      `yaml:"priority"`
-	Bullets   []Bullet `yaml:"bullets"`
+	ID        string   `yaml:"id" json:"id"`
+	Role      string   `yaml:"role" json:"role"`
+	Company   string   `yaml:"company" json:"company"`
+	Location  string   `yaml:"location,omitempty" json:"location,omitempty"`
+	DateRange string   `yaml:"date_range" json:"date_range"`
+	Priority  int      `yaml:"priority" json:"priority"`
+	Bullets   []Bullet `yaml:"bullets" json:"bullets"`
 }
 
+// Project represents a technical project entry and its associated bullets.
+// Project URLs live in data/personal.env (LINK_<UPPERCASE_ID>), not in this struct.
 type Project struct {
-	ID        string   `yaml:"id"`
-	Name      string   `yaml:"name"`
-	Tech      string   `yaml:"tech,omitempty"`
-	DateRange string   `yaml:"date_range,omitempty"`
-	LinkLabel string   `yaml:"link_label,omitempty"`
-	LinkURL   string   `yaml:"link_url,omitempty"`
-	Priority  int      `yaml:"priority"`
-	Bullets   []Bullet `yaml:"bullets"`
+	ID        string   `yaml:"id" json:"id"`
+	Name      string   `yaml:"name" json:"name"`
+	Tech      string   `yaml:"tech,omitempty" json:"tech,omitempty"`
+	DateRange string   `yaml:"date_range,omitempty" json:"date_range,omitempty"`
+	Priority  int      `yaml:"priority" json:"priority"`
+	Bullets   []Bullet `yaml:"bullets" json:"bullets"`
 }
 
+// Achievement represents a standalone achievement line with a unique ID.
 type Achievement struct {
-	ID       string `yaml:"id"`
-	Priority int    `yaml:"priority"`
-	Text     string `yaml:"text"`
+	ID       string `yaml:"id" json:"id"`
+	Priority int    `yaml:"priority" json:"priority"`
+	Text     string `yaml:"text" json:"text"`
 }
 
 // Load reads, parses, and validates a master profile YAML file.

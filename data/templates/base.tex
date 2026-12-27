@@ -17,7 +17,11 @@
 
 \begin{document}
 
-[[.ContactHeader]]
+\begin{center}
+  {\LARGE \textbf{[[personal "FULL_NAME"]]}} \\[3pt]
+  \small
+  [[if personal "LOCATION"]][[personal "LOCATION"]][[end]][[if personal "PHONE"]] $\cdot$ [[personal "PHONE"]][[end]][[if personal "EMAIL"]] $\cdot$ \href{mailto:[[personalURL "EMAIL"]]}{[[personal "EMAIL"]]}[[end]][[if personal "GITHUB_URL"]] $\cdot$ \href{[[personalURL "GITHUB_URL"]]}{[[if personal "GITHUB_LABEL"]][[personal "GITHUB_LABEL"]][[else]]GitHub[[end]]}[[end]][[if personal "LINKEDIN_URL"]] $\cdot$ \href{[[personalURL "LINKEDIN_URL"]]}{[[if personal "LINKEDIN_LABEL"]][[personal "LINKEDIN_LABEL"]][[else]]LinkedIn[[end]]}[[end]][[if personal "PORTFOLIO_URL"]] $\cdot$ \href{[[personalURL "PORTFOLIO_URL"]]}{[[if personal "PORTFOLIO_LABEL"]][[personal "PORTFOLIO_LABEL"]][[else]]Portfolio[[end]]}[[end]]
+\end{center}
 
 [[if and .Profile.Summary.Enabled .Profile.Summary.Text]]
 \section*{Summary}
@@ -31,7 +35,7 @@
 \textit{[[tex .Degree]]}[[if .Score]] $\cdot$ [[tex .Score]][[end]] \hfill [[if .Location]][[tex .Location]][[end]]
 [[if .Bullets]]
 \begin{itemize}
-[[range .Bullets]]  \item [[tex .Text]]
+[[range .Bullets]]  \item [[bulletTex .]]
 [[end]]\end{itemize}
 [[end]]
 \vspace{3pt}
@@ -52,7 +56,7 @@
 [[if .Location]]\textit{[[tex .Location]]}[[end]]
 [[if .Bullets]]
 \begin{itemize}
-[[range .Bullets]]  \item [[tex .Text]]
+[[range .Bullets]]  \item [[bulletTex .]]
 [[end]]\end{itemize}
 [[end]]
 \vspace{3pt}
@@ -62,10 +66,10 @@
 [[if .Profile.Projects]]
 \section*{Projects}
 [[range .Profile.Projects]]
-\textbf{[[tex .Name]]}[[if .Tech]] | \textit{[[tex .Tech]]}[[end]][[if .LinkURL]] | \href{[[urlSafe .LinkURL]]}{[[if .LinkLabel]][[tex .LinkLabel]][[else]]Link[[end]]}[[end]] \hfill [[tex .DateRange]]
+\textbf{[[tex .Name]]}[[if .Tech]] | \textit{[[tex .Tech]]}[[end]][[if linkURL .ID]] | \href{[[linkURL .ID]]}{[[linkLabel .ID]]}[[end]] \hfill [[tex .DateRange]]
 [[if .Bullets]]
 \begin{itemize}
-[[range .Bullets]]  \item [[tex .Text]]
+[[range .Bullets]]  \item [[bulletTex .]]
 [[end]]\end{itemize}
 [[end]]
 \vspace{3pt}

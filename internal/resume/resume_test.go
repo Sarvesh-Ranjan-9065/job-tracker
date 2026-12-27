@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"job-tracker/internal/personal"
 	"job-tracker/internal/profile"
 )
 
@@ -36,10 +37,14 @@ func TestRenderExampleProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load profile: %v", err)
 	}
+	store, err := personal.Load(filepath.Join(root, "data", "personal.env.example"))
+	if err != nil {
+		t.Fatalf("load personal store: %v", err)
+	}
 	tex, err := Render(
 		p,
 		filepath.Join(root, "data", "templates", "base.tex"),
-		filepath.Join(root, "data", "templates", "contact.example.tex"),
+		store,
 	)
 	if err != nil {
 		t.Fatalf("Render failed: %v", err)
@@ -54,6 +59,9 @@ func TestRenderExampleProfile(t *testing.T) {
 		t.Fatalf("expected escaped ampersand in skills category:\n%s", tex)
 	}
 	if !strings.Contains(tex, `\textbf{Your Full Name}`) {
-		t.Fatalf("expected injected contact header in rendered tex")
+		t.Fatalf("expected injected personal header in rendered tex")
+	}
+	if !strings.Contains(tex, `\href{https://github.com/yourhandle/job-tracker}{GitHub}`) {
+		t.Fatalf("expected injected project link from personal.env in rendered tex:\n%s", tex)
 	}
 }

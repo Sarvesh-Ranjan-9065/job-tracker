@@ -14,7 +14,7 @@ import (
 
 const (
 	// DefaultGeminiModel is the default model identifier used when GEMINI_MODEL is unset.
-	DefaultGeminiModel = "gemini-2.5-flash"
+	DefaultGeminiModel = "gemini-3.5-flash-lite"
 
 	defaultGeminiBaseURL = "https://generativelanguage.googleapis.com/v1beta"
 )

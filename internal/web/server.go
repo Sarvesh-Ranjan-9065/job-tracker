@@ -3,12 +3,14 @@
 package web
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"job-tracker/internal/config"
@@ -18,6 +20,17 @@ import (
 //go:embed templates/*.html static/*
 var assetsFS embed.FS
 
+// StopReport describes the backup status returned to the browser when Stop is pressed.
+type StopReport struct {
+	LocalBackup    string
+	OffDiskBackup  string
+	OffDiskWarning string
+	Error          string
+}
+
+// ShutdownFunc runs backup tasks and triggers graceful server termination.
+type ShutdownFunc func(ctx context.Context) StopReport
+
 // Server serves the local job-tracker web interface strictly on loopback.
 type Server struct {
 	cfg       config.Config
@@ -25,6 +38,16 @@ type Server struct {
 	apiToken  string
 	templates map[string]*template.Template
 	mux       *http.ServeMux
+	onStop    ShutdownFunc
+	stopMu    sync.Mutex
+	stopping  bool
+}
+
+// SetShutdownFunc registers the callback invoked by POST /stop to back up and terminate the server.
+func (s *Server) SetShutdownFunc(fn ShutdownFunc) {
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
+	s.onStop = fn
 }
 
 // NewServer constructs a Server using embedded templates and static assets.
@@ -95,6 +118,7 @@ func (s *Server) loadTemplates() error {
 		"application_new.html",
 		"application_detail.html",
 		"draft_review.html",
+		"stopped.html",
 	}
 
 	for _, page := range pages {
@@ -135,6 +159,7 @@ func (s *Server) registerRoutes() error {
 	s.mux.HandleFunc("GET /drafts/{id}/tex", s.handleDraftTeX)
 
 	s.mux.HandleFunc("GET /export.csv", s.handleExportCSV)
+	s.mux.HandleFunc("POST /stop", s.requireCSRF(s.handleStop))
 	return nil
 }
 

@@ -226,3 +226,36 @@ func TestSafeDraftAbsPathBlocksTraversal(t *testing.T) {
 		t.Fatalf("expected path traversal rejection")
 	}
 }
+
+func TestStopButtonInvokesShutdownBackup(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	called := false
+	srv.SetShutdownFunc(func(_ context.Context) StopReport {
+		called = true
+		return StopReport{
+			LocalBackup:    "data/backups/tracker_test.db",
+			OffDiskWarning: "off-disk backup target is not mounted or missing",
+		}
+	})
+
+	tok, cookie := fetchCSRF(t, srv, "/")
+	form := url.Values{"csrf_token": {tok}}
+	req := httptest.NewRequest(http.MethodPost, "/stop", strings.NewReader(form.Encode()))
+	req.Host = "127.0.0.1:47311"
+	req.Header.Set("Origin", "http://127.0.0.1:47311")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on POST /stop, got %d", rec.Code)
+	}
+	if !called {
+		t.Fatalf("expected shutdown backup callback to be invoked")
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "tracker_test.db") || !strings.Contains(body, "not mounted") {
+		t.Fatalf("expected backup report in stopped page, got:\n%s", body)
+	}
+}

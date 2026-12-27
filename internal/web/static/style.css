@@ -68,7 +68,12 @@ a:hover {
 
 .nav {
   display: flex;
+  align-items: center;
   gap: 18px;
+}
+
+.stop-form {
+  margin: 0;
 }
 
 .page-header {

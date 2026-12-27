@@ -62,6 +62,37 @@ type draftReviewView struct {
 	SubmittedConfirmError string
 }
 
+type stoppedView struct {
+	pageMeta
+	Report StopReport
+}
+
+func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
+	s.stopMu.Lock()
+	if s.stopping {
+		s.stopMu.Unlock()
+		s.render(w, "stopped.html", stoppedView{
+			pageMeta: pageMeta{Title: "Stopping", Notice: "Shutdown is already in progress."},
+		})
+		return
+	}
+	s.stopping = true
+	fn := s.onStop
+	s.stopMu.Unlock()
+
+	var report StopReport
+	if fn != nil {
+		report = fn(r.Context())
+	} else {
+		report.OffDiskWarning = "No shutdown backup handler configured."
+	}
+
+	s.render(w, "stopped.html", stoppedView{
+		pageMeta: pageMeta{Title: "Stopped"},
+		Report:   report,
+	})
+}
+
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte("ok\n"))

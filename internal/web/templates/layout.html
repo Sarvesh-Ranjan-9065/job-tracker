@@ -14,6 +14,12 @@
         <a href="/">Applications</a>
         <a href="/applications/new">New Application</a>
         <a href="/export.csv">Export CSV</a>
+        {{if .CSRFToken}}
+        <form class="stop-form" method="post" action="/stop" onsubmit="return confirm('Run backup and stop Job Tracker?');">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <button class="btn btn-sm btn-ghost" type="submit">Stop</button>
+        </form>
+        {{end}}
       </nav>
     </div>
   </header>

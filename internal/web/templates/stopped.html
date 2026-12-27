@@ -1,0 +1,19 @@
+{{define "content"}}
+<section class="card">
+  <h1>Job Tracker Stopped</h1>
+  <p class="muted">The local server is shutting down. You can close this browser tab.</p>
+
+  {{if .Report.Error}}
+    <div class="alert alert-error">Backup error: {{.Report.Error}}</div>
+  {{end}}
+  {{if .Report.LocalBackup}}
+    <p><strong>Local backup:</strong> <span class="mono">{{.Report.LocalBackup}}</span></p>
+  {{end}}
+  {{if .Report.OffDiskBackup}}
+    <p><strong>Off-disk backup:</strong> <span class="mono">{{.Report.OffDiskBackup}}</span></p>
+  {{end}}
+  {{if .Report.OffDiskWarning}}
+    <div class="alert alert-warning">{{.Report.OffDiskWarning}}</div>
+  {{end}}
+</section>
+{{end}}

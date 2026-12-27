@@ -1,0 +1,39 @@
+# Binaries & build output
+/job-tracker
+/bin/
+
+# Local SQLite database & WAL files
+*.db
+*.db-wal
+*.db-shm
+data/backups/
+
+# Personal data & generated drafts
+data/profile/*.yaml
+data/profile/*.yml
+!data/profile/*.example.yaml
+data/templates/contact.tex
+data/templates/*.local.tex
+data/drafts/*
+!data/drafts/.gitkeep
+
+# LaTeX build artifacts
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+
+# Local secrets / env
+.env
+.env.*
+*.token
+
+# OS / editor
+.DS_Store
+*~
+
+# Sensi
+plans/

@@ -31,6 +31,7 @@ data/drafts/*
 # Local secrets / env
 .env
 .env.*
+!.env.example
 *.token
 .api_token
 data/.api_token

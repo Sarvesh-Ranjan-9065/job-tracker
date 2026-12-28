@@ -80,12 +80,16 @@ type Application struct {
 }
 
 // ApplicationFilter specifies optional criteria for listing and exporting applications.
+// FromDate and ToDate use YYYY-MM-DD format and compare against applied_date when present,
+// falling back to saved_date for not-yet-applied roles.
 type ApplicationFilter struct {
 	Track    string
 	Query    string
 	Status   string
 	Type     string
 	WorkMode string
+	FromDate string
+	ToDate   string
 }
 
 // Document represents a generated resume or cover letter draft stored on disk and tracked in SQLite.
@@ -394,6 +398,14 @@ func (s *Store) ListApplications(ctx context.Context, filter ApplicationFilter) 
 	if wm := strings.TrimSpace(filter.WorkMode); wm != "" {
 		clauses = append(clauses, `a.work_mode = ?`)
 		args = append(args, wm)
+	}
+	if from := strings.TrimSpace(filter.FromDate); len(from) == 10 {
+		clauses = append(clauses, `COALESCE(NULLIF(a.applied_date, ''), a.saved_date) >= ?`)
+		args = append(args, from)
+	}
+	if to := strings.TrimSpace(filter.ToDate); len(to) == 10 {
+		clauses = append(clauses, `COALESCE(NULLIF(a.applied_date, ''), a.saved_date) <= ?`)
+		args = append(args, to)
 	}
 
 	where := ""

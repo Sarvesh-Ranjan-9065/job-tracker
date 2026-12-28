@@ -73,6 +73,16 @@ func TestApplicationLifecycleHistoryAndFilters(t *testing.T) {
 		t.Fatalf("expected 0 off_campus apps, got %d", len(offApps))
 	}
 
+	// Verify date range filter excludes dates outside the window.
+	outRange, err := st.ListApplications(ctx, ApplicationFilter{FromDate: "2099-01-01"})
+	if err != nil || len(outRange) != 0 {
+		t.Fatalf("expected 0 apps after 2099-01-01, got %d (err=%v)", len(outRange), err)
+	}
+	inRange, err := st.ListApplications(ctx, ApplicationFilter{FromDate: "2020-01-01", ToDate: "2099-12-31"})
+	if err != nil || len(inRange) != 1 {
+		t.Fatalf("expected 1 app inside wide date range, got %d (err=%v)", len(inRange), err)
+	}
+
 	var csvBuf bytes.Buffer
 	if err := st.ExportCSV(ctx, ApplicationFilter{}, &csvBuf); err != nil {
 		t.Fatalf("ExportCSV: %v", err)

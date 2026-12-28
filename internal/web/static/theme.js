@@ -11,7 +11,9 @@
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     if (btn) {
-      btn.textContent = theme === "dark" ? "Light Mode" : "Dark Mode";
+      var label = theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
       btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
     }
   }
@@ -21,7 +23,7 @@
   if (btn) {
     btn.addEventListener("click", function () {
       var next = currentTheme() === "dark" ? "light" : "dark";
-      localStorage.setItem(storageKey, next);
+      try { localStorage.setItem(storageKey, next); } catch (e) {}
       applyTheme(next);
     });
   }

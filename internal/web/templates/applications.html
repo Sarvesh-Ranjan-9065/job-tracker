@@ -1,16 +1,12 @@
 {{define "content"}}
 <div class="page-header">
   <h1>Applications</h1>
-  <div class="actions">
-    <a class="btn btn-primary" href="/applications/new{{if .Filter.Track}}?track={{.Filter.Track}}{{end}}">New Application</a>
-    <a class="btn" href="/export.csv?track={{.Filter.Track}}&q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">Export Filtered CSV</a>
-  </div>
 </div>
 
 <div class="track-tabs" role="tablist">
-  <a class="track-tab{{if eq .Filter.Track ""}} active{{end}}" href="/?q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">All</a>
-  <a class="track-tab{{if eq .Filter.Track "on_campus"}} active{{end}}" href="/?track=on_campus&q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">On-Campus</a>
-  <a class="track-tab{{if eq .Filter.Track "off_campus"}} active{{end}}" href="/?track=off_campus&q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">Off-Campus</a>
+  <a class="track-tab{{if eq .Filter.Track ""}} active{{end}}" href="/?q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}&from_date={{.Filter.FromDate}}&to_date={{.Filter.ToDate}}">All</a>
+  <a class="track-tab{{if eq .Filter.Track "on_campus"}} active{{end}}" href="/?track=on_campus&q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}&from_date={{.Filter.FromDate}}&to_date={{.Filter.ToDate}}">On-Campus</a>
+  <a class="track-tab{{if eq .Filter.Track "off_campus"}} active{{end}}" href="/?track=off_campus&q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}&from_date={{.Filter.FromDate}}&to_date={{.Filter.ToDate}}">Off-Campus</a>
 </div>
 
 <form class="filter-bar" method="get" action="/">
@@ -34,7 +30,13 @@
       <option value="{{.}}" {{if eq $.Filter.WorkMode .}}selected{{end}}>{{.}}</option>
     {{end}}
   </select>
-  <button class="btn" type="submit">Filter</button>
+  <label class="date-filter small muted">From
+    <input type="date" name="from_date" value="{{.Filter.FromDate}}">
+  </label>
+  <label class="date-filter small muted">To
+    <input type="date" name="to_date" value="{{.Filter.ToDate}}">
+  </label>
+  <button class="btn btn-primary" type="submit">Filter</button>
   <a class="btn btn-ghost" href="/{{if .Filter.Track}}?track={{.Filter.Track}}{{end}}">Reset</a>
 </form>
 
@@ -81,7 +83,6 @@
 {{else}}
 <div class="empty-state">
   <p>No applications match the current filters.</p>
-  <a class="btn btn-primary" href="/applications/new{{if .Filter.Track}}?track={{.Filter.Track}}{{end}}">Add an application</a>
 </div>
 {{end}}
 {{end}}

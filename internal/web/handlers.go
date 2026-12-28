@@ -24,6 +24,8 @@ type pageMeta struct {
 	Notice    string
 	Error     string
 	Wide      bool
+	ActiveNav string
+	ExportURL string
 }
 
 type applicationsView struct {
@@ -117,6 +119,8 @@ func (s *Server) handleListApplications(w http.ResponseWriter, r *http.Request) 
 		Status:   strings.TrimSpace(r.URL.Query().Get("status")),
 		Type:     strings.TrimSpace(r.URL.Query().Get("type")),
 		WorkMode: strings.TrimSpace(r.URL.Query().Get("work_mode")),
+		FromDate: strings.TrimSpace(r.URL.Query().Get("from_date")),
+		ToDate:   strings.TrimSpace(r.URL.Query().Get("to_date")),
 	}
 
 	apps, err := s.store.ListApplications(r.Context(), filter)
@@ -125,12 +129,25 @@ func (s *Server) handleListApplications(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	exportURL := "/export.csv"
+	if q := r.URL.Query(); len(q) > 0 {
+		exportURL = "/export.csv?track=" + urlQueryEscape(filter.Track) +
+			"&q=" + urlQueryEscape(filter.Query) +
+			"&status=" + urlQueryEscape(filter.Status) +
+			"&type=" + urlQueryEscape(filter.Type) +
+			"&work_mode=" + urlQueryEscape(filter.WorkMode) +
+			"&from_date=" + urlQueryEscape(filter.FromDate) +
+			"&to_date=" + urlQueryEscape(filter.ToDate)
+	}
+
 	s.render(w, "applications.html", applicationsView{
 		pageMeta: pageMeta{
 			Title:     "Applications",
 			CSRFToken: csrf,
 			Notice:    r.URL.Query().Get("notice"),
 			Error:     r.URL.Query().Get("error"),
+			ActiveNav: "applications",
+			ExportURL: exportURL,
 		},
 		Applications: apps,
 		Filter:       filter,
@@ -151,6 +168,7 @@ func (s *Server) handleNewApplicationForm(w http.ResponseWriter, r *http.Request
 		pageMeta: pageMeta{
 			Title:     "New Application",
 			CSRFToken: csrf,
+			ActiveNav: "new",
 		},
 		App:       store.Application{Status: "saved", Track: defaultTrack},
 		Tracks:    store.ValidTracks,
@@ -1195,6 +1213,8 @@ func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 		Status:   strings.TrimSpace(r.URL.Query().Get("status")),
 		Type:     strings.TrimSpace(r.URL.Query().Get("type")),
 		WorkMode: strings.TrimSpace(r.URL.Query().Get("work_mode")),
+		FromDate: strings.TrimSpace(r.URL.Query().Get("from_date")),
+		ToDate:   strings.TrimSpace(r.URL.Query().Get("to_date")),
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="applications.csv"`)

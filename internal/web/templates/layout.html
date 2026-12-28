@@ -19,14 +19,35 @@
     <div class="container topbar-inner{{if .Wide}} container-wide{{end}}">
       <a class="brand" href="/">Job Tracker</a>
       <nav class="nav">
-        <a href="/">Applications</a>
-        <a href="/applications/new">New Application</a>
-        <a href="/export.csv">Export CSV</a>
-        <button id="theme-toggle-btn" class="btn btn-sm btn-ghost" type="button">Dark Mode</button>
+        <a class="btn btn-sm nav-btn{{if eq .ActiveNav "applications"}} active{{end}}" href="/">Applications</a>
+        <a class="btn btn-sm nav-btn{{if eq .ActiveNav "new"}} active{{end}}" href="/applications/new">New Application</a>
+        <a class="btn btn-sm nav-btn" href="{{if .ExportURL}}{{.ExportURL}}{{else}}/export.csv{{end}}" title="Export applications CSV (uses active filters on Applications page)">Export CSV</a>
+        <button id="theme-toggle-btn" class="btn btn-sm icon-btn" type="button" title="Switch theme" aria-label="Switch theme">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <line x1="12" y1="2" x2="12" y2="5"></line>
+            <line x1="12" y1="19" x2="12" y2="22"></line>
+            <line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line>
+            <line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line>
+            <line x1="2" y1="12" x2="5" y2="12"></line>
+            <line x1="19" y1="12" x2="22" y2="12"></line>
+            <line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line>
+            <line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line>
+          </svg>
+        </button>
         {{if .CSRFToken}}
         <form class="stop-form" method="post" action="/stop" onsubmit="return confirm('Run backup and stop Job Tracker?');">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-          <button class="btn btn-sm btn-ghost" type="submit">Stop</button>
+          <button class="btn btn-sm icon-btn icon-exit" type="submit" title="Stop and run backup" aria-label="Stop and run backup">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+          </button>
         </form>
         {{end}}
       </nav>

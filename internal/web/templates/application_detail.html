@@ -76,8 +76,6 @@
           </td>
           <td class="actions-cell">
             <a class="btn btn-sm" href="/drafts/{{.ID}}">{{if .Submitted}}View{{else}}Review / Edit{{end}}</a>
-            {{if .PDFPath}}<a class="btn btn-sm btn-ghost" href="/drafts/{{.ID}}/pdf" target="_blank">PDF</a>{{end}}
-            {{if .TexPath}}<a class="btn btn-sm btn-ghost" href="/drafts/{{.ID}}/tex" target="_blank">TeX</a>{{end}}
             {{if not .Submitted}}
             <form method="post" action="/drafts/{{.ID}}/delete" onsubmit="return confirm('Delete draft #{{.ID}} and its generated files?');">
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">

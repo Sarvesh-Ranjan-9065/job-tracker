@@ -264,3 +264,40 @@ func TestOpenAICompatProviderParsesResponse(t *testing.T) {
 		t.Fatalf("unexpected decoded response: %+v", got)
 	}
 }
+
+func TestPrepareAndValidateRefine(t *testing.T) {
+	targets := []RefineTarget{
+		{
+			ID:       "exp_01_b1",
+			Original: "Built a Go and SQLite service for 12 repositories.",
+			Current:  "Built a Go and SQLite service for 12 repositories.",
+		},
+	}
+	req := PrepareRefineRequest(
+		"Hiring backend intern. Email hr@example.com.",
+		"Shorten for Alice Example",
+		targets,
+		"Alice Example",
+	)
+	if strings.Contains(req.JDText, "hr@example.com") {
+		t.Fatalf("JD email leaked in refine request: %s", req.JDText)
+	}
+	if strings.Contains(req.Instruction, "Alice Example") {
+		t.Fatalf("extra term leaked in refine instruction: %s", req.Instruction)
+	}
+
+	master := &profile.Profile{
+		Skills: []profile.SkillGroup{{ID: "s1", Category: "Lang", Items: []string{"Go", "SQLite", "Docker"}}},
+	}
+	validated := ValidateRefineResponse(master, targets, RefineResponse{
+		Rewrites: []TailoredBullet{
+			{
+				ID:    "exp_01_b1",
+				Spans: []profile.TextSpan{{Text: "Built Go/SQLite service with Docker across 20 repositories."}},
+			},
+		},
+	})
+	if len(validated) != 1 || len(validated[0].Warnings) < 2 {
+		t.Fatalf("expected unverified tool and number warnings, got %+v", validated)
+	}
+}

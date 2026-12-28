@@ -26,6 +26,7 @@ func TestApplicationLifecycleHistoryAndFilters(t *testing.T) {
 	st := openTestStore(t)
 
 	id, err := st.CreateApplication(ctx, &Application{
+		Track:    "on_campus",
 		Company:  "Acme Corp",
 		Role:     "Backend Intern",
 		Type:     "intern",
@@ -56,19 +57,27 @@ func TestApplicationLifecycleHistoryAndFilters(t *testing.T) {
 		t.Fatalf("unexpected latest history entry: %+v", hist[0])
 	}
 
-	apps, err := st.ListApplications(ctx, ApplicationFilter{Query: "Acme", Status: "rejected", Type: "intern"})
+	apps, err := st.ListApplications(ctx, ApplicationFilter{Track: "on_campus", Query: "Acme", Status: "rejected", Type: "intern"})
 	if err != nil {
 		t.Fatalf("ListApplications: %v", err)
 	}
-	if len(apps) != 1 || apps[0].ID != id {
+	if len(apps) != 1 || apps[0].ID != id || apps[0].Track != "on_campus" {
 		t.Fatalf("unexpected filtered apps: %+v", apps)
+	}
+
+	offApps, err := st.ListApplications(ctx, ApplicationFilter{Track: "off_campus"})
+	if err != nil {
+		t.Fatalf("ListApplications off_campus: %v", err)
+	}
+	if len(offApps) != 0 {
+		t.Fatalf("expected 0 off_campus apps, got %d", len(offApps))
 	}
 
 	var csvBuf bytes.Buffer
 	if err := st.ExportCSV(ctx, ApplicationFilter{}, &csvBuf); err != nil {
 		t.Fatalf("ExportCSV: %v", err)
 	}
-	if !strings.Contains(csvBuf.String(), "Acme Corp,Backend Intern,rejected") {
+	if !strings.Contains(csvBuf.String(), "on_campus,Acme Corp,Backend Intern,rejected") {
 		t.Fatalf("unexpected CSV output:\n%s", csvBuf.String())
 	}
 }
@@ -130,5 +139,23 @@ func TestSubmittedResumeLockAndSwap(t *testing.T) {
 	// Previously locked doc is now editable again.
 	if err := st.UpdateDocumentDraft(ctx, &Document{ID: d1ID, DraftJSON: `{"ok":true}`}); err != nil {
 		t.Fatalf("expected unlocked d1 to be editable, got %v", err)
+	}
+
+	// Delete a single document.
+	deletedDoc, err := st.DeleteDocument(ctx, d1ID)
+	if err != nil || deletedDoc.ID != d1ID {
+		t.Fatalf("DeleteDocument d1 failed: %+v (err=%v)", deletedDoc, err)
+	}
+	if _, err := st.GetDocument(ctx, d1ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound after deleting d1, got %v", err)
+	}
+
+	// Delete application and confirm cascading document removal.
+	remDocs, err := st.DeleteApplication(ctx, appID)
+	if err != nil || len(remDocs) != 1 || remDocs[0].ID != d2ID {
+		t.Fatalf("DeleteApplication failed: %+v (err=%v)", remDocs, err)
+	}
+	if _, err := st.GetApplication(ctx, appID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound after deleting app, got %v", err)
 	}
 }

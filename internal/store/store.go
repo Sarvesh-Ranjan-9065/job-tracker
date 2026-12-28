@@ -45,9 +45,16 @@ var ValidWorkModes = []string{
 	"hybrid",
 }
 
+// ValidTracks defines supported application channels separating campus drives from external applications.
+var ValidTracks = []string{
+	"on_campus",
+	"off_campus",
+}
+
 // Application represents a single tracked job application row.
 type Application struct {
 	ID          int64
+	Track       string
 	Company     string
 	Role        string
 	JobLink     string
@@ -74,6 +81,7 @@ type Application struct {
 
 // ApplicationFilter specifies optional criteria for listing and exporting applications.
 type ApplicationFilter struct {
+	Track    string
 	Query    string
 	Status   string
 	Type     string
@@ -134,6 +142,12 @@ func (s *Store) CreateApplication(ctx context.Context, app *Application) (int64,
 	if app.Status == "" {
 		app.Status = "saved"
 	}
+	if app.Track == "" {
+		app.Track = "off_campus"
+	}
+	if !isValidChoice(app.Track, ValidTracks) {
+		return 0, fmt.Errorf("store: invalid track %q", app.Track)
+	}
 	if !isValidChoice(app.Status, ValidStatuses) {
 		return 0, fmt.Errorf("store: invalid status %q", app.Status)
 	}
@@ -158,10 +172,10 @@ func (s *Store) CreateApplication(ctx context.Context, app *Application) (int64,
 
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO applications (
-			company, role, job_link, company_site, source, type, work_mode, package,
+			track, company, role, job_link, company_site, source, type, work_mode, package,
 			status, saved_date, applied_date, expiry_date, email_used, jd_text, notes
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		app.Company, app.Role, strings.TrimSpace(app.JobLink), strings.TrimSpace(app.CompanySite),
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		app.Track, app.Company, app.Role, strings.TrimSpace(app.JobLink), strings.TrimSpace(app.CompanySite),
 		strings.TrimSpace(app.Source), app.Type, app.WorkMode, strings.TrimSpace(app.Package),
 		app.Status, app.SavedDate, app.AppliedDate, strings.TrimSpace(app.ExpiryDate),
 		strings.TrimSpace(app.EmailUsed), app.JDText, app.Notes,
@@ -195,13 +209,13 @@ func (s *Store) CreateApplication(ctx context.Context, app *Application) (int64,
 func (s *Store) GetApplication(ctx context.Context, id int64) (*Application, error) {
 	var a Application
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, company, role, job_link, company_site, source, type, work_mode, package,
+		SELECT id, track, company, role, job_link, company_site, source, type, work_mode, package,
 		       status, saved_date, applied_date, expiry_date, email_used, jd_text, notes,
 		       created_at, updated_at
 		FROM applications
 		WHERE id = ?`, id,
 	).Scan(
-		&a.ID, &a.Company, &a.Role, &a.JobLink, &a.CompanySite, &a.Source, &a.Type, &a.WorkMode, &a.Package,
+		&a.ID, &a.Track, &a.Company, &a.Role, &a.JobLink, &a.CompanySite, &a.Source, &a.Type, &a.WorkMode, &a.Package,
 		&a.Status, &a.SavedDate, &a.AppliedDate, &a.ExpiryDate, &a.EmailUsed, &a.JDText, &a.Notes,
 		&a.CreatedAt, &a.UpdatedAt,
 	)
@@ -224,6 +238,12 @@ func (s *Store) UpdateApplication(ctx context.Context, app *Application) error {
 	app.Role = strings.TrimSpace(app.Role)
 	if app.Company == "" || app.Role == "" {
 		return fmt.Errorf("store: company and role are required")
+	}
+	if app.Track == "" {
+		app.Track = "off_campus"
+	}
+	if !isValidChoice(app.Track, ValidTracks) {
+		return fmt.Errorf("store: invalid track %q", app.Track)
 	}
 	if !isValidChoice(app.Status, ValidStatuses) {
 		return fmt.Errorf("store: invalid status %q", app.Status)
@@ -262,12 +282,12 @@ func (s *Store) UpdateApplication(ctx context.Context, app *Application) error {
 
 	_, err = tx.ExecContext(ctx, `
 		UPDATE applications SET
-			company = ?, role = ?, job_link = ?, company_site = ?, source = ?,
+			track = ?, company = ?, role = ?, job_link = ?, company_site = ?, source = ?,
 			type = ?, work_mode = ?, package = ?, status = ?, saved_date = ?,
 			applied_date = ?, expiry_date = ?, email_used = ?, jd_text = ?, notes = ?,
 			updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 		WHERE id = ?`,
-		app.Company, app.Role, strings.TrimSpace(app.JobLink), strings.TrimSpace(app.CompanySite),
+		app.Track, app.Company, app.Role, strings.TrimSpace(app.JobLink), strings.TrimSpace(app.CompanySite),
 		strings.TrimSpace(app.Source), app.Type, app.WorkMode, strings.TrimSpace(app.Package),
 		app.Status, strings.TrimSpace(app.SavedDate), appliedDate, strings.TrimSpace(app.ExpiryDate),
 		strings.TrimSpace(app.EmailUsed), app.JDText, app.Notes, app.ID,
@@ -354,6 +374,10 @@ func (s *Store) ListApplications(ctx context.Context, filter ApplicationFilter) 
 	var clauses []string
 	var args []any
 
+	if tr := strings.TrimSpace(filter.Track); tr != "" {
+		clauses = append(clauses, `a.track = ?`)
+		args = append(args, tr)
+	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		like := "%" + q + "%"
 		clauses = append(clauses, `(a.company LIKE ? OR a.role LIKE ? OR a.notes LIKE ? OR a.source LIKE ?)`)
@@ -378,7 +402,7 @@ func (s *Store) ListApplications(ctx context.Context, filter ApplicationFilter) 
 	}
 
 	query := fmt.Sprintf(`
-		SELECT a.id, a.company, a.role, a.job_link, a.company_site, a.source, a.type, a.work_mode,
+		SELECT a.id, a.track, a.company, a.role, a.job_link, a.company_site, a.source, a.type, a.work_mode,
 		       a.package, a.status, a.saved_date, a.applied_date, a.expiry_date, a.email_used,
 		       a.jd_text, a.notes, a.created_at, a.updated_at,
 		       COALESCE((SELECT d.id FROM documents d WHERE d.application_id = a.id AND d.kind = 'resume' AND d.submitted = 1 LIMIT 1), 0),
@@ -397,7 +421,7 @@ func (s *Store) ListApplications(ctx context.Context, filter ApplicationFilter) 
 	for rows.Next() {
 		var a Application
 		if err := rows.Scan(
-			&a.ID, &a.Company, &a.Role, &a.JobLink, &a.CompanySite, &a.Source, &a.Type, &a.WorkMode,
+			&a.ID, &a.Track, &a.Company, &a.Role, &a.JobLink, &a.CompanySite, &a.Source, &a.Type, &a.WorkMode,
 			&a.Package, &a.Status, &a.SavedDate, &a.AppliedDate, &a.ExpiryDate, &a.EmailUsed,
 			&a.JDText, &a.Notes, &a.CreatedAt, &a.UpdatedAt, &a.SubmittedDocID, &a.DraftCount,
 		); err != nil {
@@ -609,6 +633,51 @@ func (s *Store) SetSubmittedResume(ctx context.Context, docID int64) (SubmitSwap
 	}, nil
 }
 
+// DeleteDocument removes a single document record and returns the deleted row
+// so callers can clean up its associated files on disk.
+func (s *Store) DeleteDocument(ctx context.Context, docID int64) (*Document, error) {
+	doc, err := s.GetDocument(ctx, docID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM documents WHERE id = ?`, docID)
+	if err != nil {
+		return nil, fmt.Errorf("store: delete document %d: %w", docID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return nil, fmt.Errorf("store: check deleted document %d: %w", docID, err)
+	}
+	if affected == 0 {
+		return nil, ErrNotFound
+	}
+	return doc, nil
+}
+
+// DeleteApplication removes an application (cascading documents, contacts, events,
+// and status history) and returns its previously stored documents for disk cleanup.
+func (s *Store) DeleteApplication(ctx context.Context, appID int64) ([]Document, error) {
+	if _, err := s.GetApplication(ctx, appID); err != nil {
+		return nil, err
+	}
+	docs, err := s.ListDocuments(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM applications WHERE id = ?`, appID)
+	if err != nil {
+		return nil, fmt.Errorf("store: delete application %d: %w", appID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return nil, fmt.Errorf("store: check deleted application %d: %w", appID, err)
+	}
+	if affected == 0 {
+		return nil, ErrNotFound
+	}
+	return docs, nil
+}
+
 // ExportCSV writes applications matching filter as RFC 4180 CSV to w.
 func (s *Store) ExportCSV(ctx context.Context, filter ApplicationFilter, w io.Writer) error {
 	apps, err := s.ListApplications(ctx, filter)
@@ -618,7 +687,7 @@ func (s *Store) ExportCSV(ctx context.Context, filter ApplicationFilter, w io.Wr
 
 	cw := csv.NewWriter(w)
 	header := []string{
-		"id", "company", "role", "status", "type", "work_mode", "package",
+		"id", "track", "company", "role", "status", "type", "work_mode", "package",
 		"source", "saved_date", "applied_date", "expiry_date", "email_used",
 		"job_link", "company_site", "submitted_doc_id", "draft_count", "notes",
 	}
@@ -633,6 +702,7 @@ func (s *Store) ExportCSV(ctx context.Context, filter ApplicationFilter, w io.Wr
 		}
 		row := []string{
 			fmt.Sprintf("%d", a.ID),
+			a.Track,
 			safeCSVCell(a.Company),
 			safeCSVCell(a.Role),
 			a.Status,

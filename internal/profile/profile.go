@@ -34,11 +34,12 @@ type Rules struct {
 	MinBulletsPerItem map[string]int `yaml:"min_bullets_per_item" json:"min_bullets_per_item"`
 }
 
-// TextSpan represents a contiguous segment of bullet text with optional bold emphasis.
-// Spans are populated in memory by the tailoring engine and are not stored in the master YAML.
+// TextSpan represents a contiguous segment of bullet text with optional bold or italic emphasis.
+// Spans are populated in memory by the tailoring engine or inline markup parser and are not stored in the master YAML.
 type TextSpan struct {
-	Text string `json:"text"`
-	Bold bool   `json:"bold,omitempty"`
+	Text   string `json:"text"`
+	Bold   bool   `json:"bold,omitempty"`
+	Italic bool   `json:"italic,omitempty"`
 }
 
 // Bullet represents a single achievement or responsibility line with a stable ID.

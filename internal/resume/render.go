@@ -60,11 +60,11 @@ func Render(p *profile.Profile, templatePath string, store *personal.Store) (str
 			if len(b.Spans) > 0 {
 				spans := make([]Span, len(b.Spans))
 				for i, sp := range b.Spans {
-					spans[i] = Span{Text: sp.Text, Bold: sp.Bold}
+					spans[i] = Span{Text: sp.Text, Bold: sp.Bold, Italic: sp.Italic}
 				}
 				return RenderSpans(spans)
 			}
-			return EscapeLaTeX(b.Text)
+			return RenderSpans(ParseInlineSpans(b.Text))
 		},
 		"joinTex": func(items []string) string {
 			escaped := make([]string, len(items))

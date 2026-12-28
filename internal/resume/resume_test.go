@@ -22,12 +22,32 @@ func TestRenderSpansEscapesBeforeBold(t *testing.T) {
 	spans := []Span{
 		{Text: "Used "},
 		{Text: "Go & SQL_ite", Bold: true},
-		{Text: " to cut latency by 30%."},
+		{Text: " with "},
+		{Text: "100% tests", Italic: true},
+		{Text: "."},
 	}
 	got := RenderSpans(spans)
-	want := `Used \textbf{Go \& SQL\_ite} to cut latency by 30\%.`
+	want := `Used \textbf{Go \& SQL\_ite} with \textit{100\% tests}.`
 	if got != want {
 		t.Fatalf("RenderSpans mismatch:\n got: %s\nwant: %s", got, want)
+	}
+}
+
+func TestParseInlineSpansAndMarkup(t *testing.T) {
+	raw := `Built **Go & SQL** service with *low latency* and ***30% gain*** using a*b.`
+	spans := ParseInlineSpans(raw)
+	got := RenderSpans(spans)
+	want := `Built \textbf{Go \& SQL} service with \textit{low latency} and \textit{\textbf{30\% gain}} using a*b.`
+	if got != want {
+		t.Fatalf("inline markup render mismatch:\n got: %s\nwant: %s", got, want)
+	}
+
+	plain := StripInlineMarkup(raw)
+	if strings.Contains(plain, "**") {
+		t.Fatalf("expected markup stripped from plain text, got %q", plain)
+	}
+	if round := SpansToMarkup(spans); round != raw {
+		t.Fatalf("round-trip mismatch:\n got: %s\nwant: %s", round, raw)
 	}
 }
 

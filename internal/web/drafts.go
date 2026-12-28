@@ -13,26 +13,29 @@ import (
 	"job-tracker/internal/personal"
 	"job-tracker/internal/profile"
 	"job-tracker/internal/resume"
+	"job-tracker/internal/store"
 	"job-tracker/internal/tailor"
 )
 
 // DraftPayload stores the complete editable state of a resume draft inside documents.draft_json.
 type DraftPayload struct {
-	Model                  string             `json:"model"`
-	Summary                string             `json:"summary,omitempty"`
-	SelectedEducationIDs   []string           `json:"selected_education_ids"`
-	SelectedSkillIDs       []string           `json:"selected_skill_ids"`
-	SelectedAchievementIDs []string           `json:"selected_achievement_ids"`
-	Experience             []DraftEntry       `json:"experience"`
-	Projects               []DraftEntry       `json:"projects"`
-	Warnings               []tailor.Warning   `json:"warnings,omitempty"`
-	DroppedIDs             []string           `json:"dropped_ids,omitempty"`
-	Pages                  int                `json:"pages,omitempty"`
-	MaxPages               int                `json:"max_pages,omitempty"`
-	PageWarning            string             `json:"page_warning,omitempty"`
-	PromptRedactions       int                `json:"prompt_redactions,omitempty"`
-	Notes                  []string           `json:"notes,omitempty"`
-	CompileError           string             `json:"compile_error,omitempty"`
+	Model                  string           `json:"model"`
+	Summary                string           `json:"summary,omitempty"`
+	SelectedEducationIDs   []string         `json:"selected_education_ids"`
+	SelectedSkillIDs       []string         `json:"selected_skill_ids"`
+	SelectedAchievementIDs []string         `json:"selected_achievement_ids"`
+	Experience             []DraftEntry     `json:"experience"`
+	Projects               []DraftEntry     `json:"projects"`
+	Warnings               []tailor.Warning `json:"warnings,omitempty"`
+	DroppedIDs             []string         `json:"dropped_ids,omitempty"`
+	Pages                  int              `json:"pages,omitempty"`
+	MaxPages               int              `json:"max_pages,omitempty"`
+	PageWarning            string           `json:"page_warning,omitempty"`
+	PromptRedactions       int              `json:"prompt_redactions,omitempty"`
+	Notes                  []string         `json:"notes,omitempty"`
+	CompileError           string           `json:"compile_error,omitempty"`
+	RawMode                bool             `json:"raw_mode,omitempty"`
+	RawTeX                 string           `json:"raw_tex,omitempty"`
 }
 
 // DraftEntry represents one experience or project block in the side-by-side draft editor.
@@ -45,7 +48,8 @@ type DraftEntry struct {
 	Bullets   []DraftBullet `json:"bullets"`
 }
 
-// DraftBullet pairs the master profile bullet text with its editable draft text and optional bold spans.
+// DraftBullet pairs the master profile bullet text with its editable draft text (supporting
+// inline **bold** and *italic* markers) and parsed spans.
 type DraftBullet struct {
 	ID       string             `json:"id"`
 	Selected bool               `json:"selected"`
@@ -159,8 +163,8 @@ func buildDraftFromTailor(master *profile.Profile, res *tailor.TailorResult) Dra
 			}
 			if tb, ok := selMap[b.ID]; ok {
 				db.Selected = true
-				if plain := tb.PlainText(); plain != "" {
-					db.Text = plain
+				if markup := profileSpansToMarkup(tb.Spans); markup != "" {
+					db.Text = markup
 					db.Spans = append([]profile.TextSpan(nil), tb.Spans...)
 				}
 			}
@@ -194,8 +198,8 @@ func buildDraftFromTailor(master *profile.Profile, res *tailor.TailorResult) Dra
 			}
 			if tb, ok := selMap[b.ID]; ok {
 				db.Selected = true
-				if plain := tb.PlainText(); plain != "" {
-					db.Text = plain
+				if markup := profileSpansToMarkup(tb.Spans); markup != "" {
+					db.Text = markup
 					db.Spans = append([]profile.TextSpan(nil), tb.Spans...)
 				}
 			}
@@ -208,8 +212,8 @@ func buildDraftFromTailor(master *profile.Profile, res *tailor.TailorResult) Dra
 	return d
 }
 
-// toTailorResponse converts selected items/bullets in d into a TailorResponse for local validation or rendering.
-func (d *DraftPayload) toTailorResponse() tailor.TailorResponse {
+// toTailorResponse converts selected items/bullets in d into a TailorResponse for validation or rendering.
+func (d *DraftPayload) toTailorResponse(plainOnly bool) tailor.TailorResponse {
 	resp := tailor.TailorResponse{
 		Summary:                d.Summary,
 		SelectedEducationIDs:   append([]string(nil), d.SelectedEducationIDs...),
@@ -225,7 +229,7 @@ func (d *DraftPayload) toTailorResponse() tailor.TailorResponse {
 			if !b.Selected {
 				continue
 			}
-			item.Bullets = append(item.Bullets, draftBulletToTailored(b))
+			item.Bullets = append(item.Bullets, draftBulletToTailored(b, plainOnly))
 		}
 		resp.SelectedExperience = append(resp.SelectedExperience, item)
 	}
@@ -238,34 +242,43 @@ func (d *DraftPayload) toTailorResponse() tailor.TailorResponse {
 			if !b.Selected {
 				continue
 			}
-			item.Bullets = append(item.Bullets, draftBulletToTailored(b))
+			item.Bullets = append(item.Bullets, draftBulletToTailored(b, plainOnly))
 		}
 		resp.SelectedProjects = append(resp.SelectedProjects, item)
 	}
 	return resp
 }
 
-func draftBulletToTailored(b DraftBullet) tailor.TailoredBullet {
-	if len(b.Spans) > 0 && spansPlainText(b.Spans) == strings.TrimSpace(b.Text) {
-		return tailor.TailoredBullet{ID: b.ID, Spans: append([]profile.TextSpan(nil), b.Spans...)}
+func draftBulletToTailored(b DraftBullet, plainOnly bool) tailor.TailoredBullet {
+	raw := strings.TrimSpace(b.Text)
+	if plainOnly {
+		return tailor.TailoredBullet{
+			ID:    b.ID,
+			Spans: []profile.TextSpan{{Text: resume.StripInlineMarkup(raw)}},
+		}
+	}
+	parsed := resume.ParseInlineSpans(raw)
+	spans := make([]profile.TextSpan, len(parsed))
+	for i, sp := range parsed {
+		spans[i] = profile.TextSpan{Text: sp.Text, Bold: sp.Bold, Italic: sp.Italic}
 	}
 	return tailor.TailoredBullet{
 		ID:    b.ID,
-		Spans: []profile.TextSpan{{Text: strings.TrimSpace(b.Text)}},
+		Spans: spans,
 	}
 }
 
-func spansPlainText(spans []profile.TextSpan) string {
-	var b strings.Builder
-	for _, sp := range spans {
-		b.WriteString(sp.Text)
+func profileSpansToMarkup(spans []profile.TextSpan) string {
+	rSpans := make([]resume.Span, len(spans))
+	for i, sp := range spans {
+		rSpans[i] = resume.Span{Text: sp.Text, Bold: sp.Bold, Italic: sp.Italic}
 	}
-	return strings.TrimSpace(b.String())
+	return strings.TrimSpace(resume.SpansToMarkup(rSpans))
 }
 
 // validateDraftPayload re-runs non-blocking validation locally with zero API calls and attaches warnings per bullet.
 func validateDraftPayload(master *profile.Profile, d *DraftPayload) {
-	diffs, warnings := tailor.Validate(master, d.toTailorResponse(), tailor.ValidateOptions{})
+	diffs, warnings := tailor.Validate(master, d.toTailorResponse(true), tailor.ValidateOptions{})
 	d.Warnings = warnings
 
 	byID := make(map[string][]tailor.Warning, len(diffs))
@@ -284,7 +297,7 @@ func validateDraftPayload(master *profile.Profile, d *DraftPayload) {
 	}
 }
 
-func (s *Server) compileDraftArtifact(ctx context.Context, appID, docID int64, master *profile.Profile, store *personal.Store, d *DraftPayload) (relTex, relPDF, contentHash string, err error) {
+func (s *Server) compileDraftArtifact(ctx context.Context, appID, docID int64, master *profile.Profile, pStore *personal.Store, d *DraftPayload) (relTex, relPDF, contentHash string, err error) {
 	relDir := fmt.Sprintf("app_%d", appID)
 	baseName := fmt.Sprintf("draft_%d", docID)
 	relTex = filepath.ToSlash(filepath.Join(relDir, baseName+".tex"))
@@ -295,21 +308,23 @@ func (s *Server) compileDraftArtifact(ctx context.Context, appID, docID int64, m
 		return "", "", "", fmt.Errorf("create draft directory: %w", err)
 	}
 
-	selectedProfile := tailor.ApplySelection(master, d.toTailorResponse())
+	selectedProfile := tailor.ApplySelection(master, d.toTailorResponse(false))
 
 	// Always render and persist the .tex file so the draft stays inspectable even if latexmk fails.
-	texText, err := resume.Render(selectedProfile, s.cfg.TemplatePath, store)
+	texText, err := resume.Render(selectedProfile, s.cfg.TemplatePath, pStore)
 	if err != nil {
 		return relTex, "", "", err
 	}
 	if err := os.WriteFile(absTex, []byte(texText), 0o644); err != nil {
 		return relTex, "", "", fmt.Errorf("write tex file: %w", err)
 	}
+	d.RawMode = false
+	d.RawTeX = texText
 
 	sum := sha256.Sum256([]byte(texText))
 	contentHash = hex.EncodeToString(sum[:])
 
-	compileRes, compileErr := resume.CompileWithPageLimit(ctx, selectedProfile, s.cfg.TemplatePath, store, absTex, resume.DefaultMaxPagePasses)
+	compileRes, compileErr := resume.CompileWithPageLimit(ctx, selectedProfile, s.cfg.TemplatePath, pStore, absTex, resume.DefaultMaxPagePasses)
 	if compileErr != nil {
 		d.CompileError = compileErr.Error()
 		d.Pages = 0
@@ -323,7 +338,57 @@ func (s *Server) compileDraftArtifact(ctx context.Context, appID, docID int64, m
 	d.DroppedIDs = compileRes.DroppedIDs
 	d.PageWarning = compileRes.Warning
 
+	if finalTex, readErr := os.ReadFile(absTex); readErr == nil {
+		d.RawTeX = string(finalTex)
+	}
 	if finalPDF, readErr := os.ReadFile(compileRes.PDFPath); readErr == nil {
+		pdfSum := sha256.Sum256(finalPDF)
+		contentHash = hex.EncodeToString(pdfSum[:])
+	}
+	return relTex, relPDF, contentHash, nil
+}
+
+func (s *Server) compileRawDraftArtifact(ctx context.Context, appID, docID int64, rawTeX string, d *DraftPayload) (relTex, relPDF, contentHash string, err error) {
+	relDir := fmt.Sprintf("app_%d", appID)
+	baseName := fmt.Sprintf("draft_%d", docID)
+	relTex = filepath.ToSlash(filepath.Join(relDir, baseName+".tex"))
+	relPDF = filepath.ToSlash(filepath.Join(relDir, baseName+".pdf"))
+
+	absTex := filepath.Join(s.cfg.DraftsDir, filepath.FromSlash(relTex))
+	if err := os.MkdirAll(filepath.Dir(absTex), 0o755); err != nil {
+		return "", "", "", fmt.Errorf("create draft directory: %w", err)
+	}
+
+	d.RawMode = true
+	d.RawTeX = rawTeX
+	d.DroppedIDs = nil
+
+	sum := sha256.Sum256([]byte(rawTeX))
+	contentHash = hex.EncodeToString(sum[:])
+
+	pdfPath, compileErr := resume.Compile(ctx, rawTeX, absTex)
+	if compileErr != nil {
+		d.CompileError = compileErr.Error()
+		d.Pages = 0
+		d.PageWarning = ""
+		return relTex, "", contentHash, nil
+	}
+
+	d.CompileError = ""
+	if pages, pErr := resume.CountPages(ctx, pdfPath); pErr == nil {
+		d.Pages = pages
+		maxPages := d.MaxPages
+		if maxPages < 1 {
+			maxPages = 1
+		}
+		d.MaxPages = maxPages
+		if pages > maxPages {
+			d.PageWarning = fmt.Sprintf("resume has %d pages (limit %d)", pages, maxPages)
+		} else {
+			d.PageWarning = ""
+		}
+	}
+	if finalPDF, readErr := os.ReadFile(pdfPath); readErr == nil {
 		pdfSum := sha256.Sum256(finalPDF)
 		contentHash = hex.EncodeToString(pdfSum[:])
 	}
@@ -380,4 +445,39 @@ func (s *Server) setDraftFileMode(relPaths []string, mode os.FileMode) {
 			_ = os.Chmod(abs, mode)
 		}
 	}
+}
+
+func (s *Server) removeDraftFiles(doc *store.Document) {
+	if doc == nil {
+		return
+	}
+	s.setDraftFileMode([]string{doc.PDFPath, doc.TexPath}, 0o644)
+	for _, rel := range []string{doc.PDFPath, doc.TexPath} {
+		if abs, err := s.safeDraftAbsPath(rel); err == nil {
+			_ = os.Remove(abs)
+			if strings.HasSuffix(abs, ".tex") {
+				base := strings.TrimSuffix(abs, ".tex")
+				for _, ext := range []string{".aux", ".log", ".fls", ".fdb_latexmk", ".out", ".synctex.gz", ".toc"} {
+					_ = os.Remove(base + ext)
+				}
+			}
+		}
+	}
+}
+
+func (s *Server) removeAppDraftDir(appID int64) {
+	dirAbs, err := s.safeDraftAbsPath(fmt.Sprintf("app_%d", appID))
+	if err != nil {
+		return
+	}
+	_ = filepath.Walk(dirAbs, func(path string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		if !info.IsDir() {
+			_ = os.Chmod(path, 0o644)
+		}
+		return nil
+	})
+	_ = os.RemoveAll(dirAbs)
 }

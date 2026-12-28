@@ -4,16 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} - Job Tracker</title>
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("jt_theme"); } catch (e) {}
+      var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body{{if .Wide}} class="workbench-body"{{end}}>
   <header class="topbar">
-    <div class="container topbar-inner">
+    <div class="container topbar-inner{{if .Wide}} container-wide{{end}}">
       <a class="brand" href="/">Job Tracker</a>
       <nav class="nav">
         <a href="/">Applications</a>
         <a href="/applications/new">New Application</a>
         <a href="/export.csv">Export CSV</a>
+        <button id="theme-toggle-btn" class="btn btn-sm btn-ghost" type="button">Dark Mode</button>
         {{if .CSRFToken}}
         <form class="stop-form" method="post" action="/stop" onsubmit="return confirm('Run backup and stop Job Tracker?');">
           <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -24,10 +33,12 @@
     </div>
   </header>
 
-  <main class="container">
+  <main class="container{{if .Wide}} container-wide workbench-main{{end}}">
     {{if .Notice}}<div class="alert alert-notice">{{.Notice}}</div>{{end}}
     {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
     {{template "content" .}}
   </main>
+
+  <script src="/static/theme.js"></script>
 </body>
 </html>

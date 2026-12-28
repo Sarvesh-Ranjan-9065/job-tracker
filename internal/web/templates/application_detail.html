@@ -4,6 +4,7 @@
     <h1>{{.App.Company}} - {{.App.Role}}</h1>
     <p class="muted">
       Application #{{.App.ID}}
+      <span class="badge track-{{.App.Track}}">{{trackLabel .App.Track}}</span>
       <span class="badge status-{{.App.Status}}">{{.App.Status}}</span>
       {{if gt .SubmittedDocID 0}}
         <a class="badge badge-locked" href="/drafts/{{.SubmittedDocID}}/pdf" target="_blank">Submitted Resume #{{.SubmittedDocID}}</a>
@@ -65,7 +66,7 @@
           <td>{{.Kind}}</td>
           <td>{{.Model}}</td>
           <td class="mono small">{{if .ContentHash}}{{shortHash .ContentHash}}{{else}}-{{end}}</td>
-          <td class="muted small">{{.CreatedAt}}</td>
+          <td class="muted small">{{fmtTimestamp .CreatedAt}}</td>
           <td>
             {{if .Submitted}}
               <span class="badge badge-locked">Submitted (Locked)</span>
@@ -77,6 +78,12 @@
             <a class="btn btn-sm" href="/drafts/{{.ID}}">{{if .Submitted}}View{{else}}Review / Edit{{end}}</a>
             {{if .PDFPath}}<a class="btn btn-sm btn-ghost" href="/drafts/{{.ID}}/pdf" target="_blank">PDF</a>{{end}}
             {{if .TexPath}}<a class="btn btn-sm btn-ghost" href="/drafts/{{.ID}}/tex" target="_blank">TeX</a>{{end}}
+            {{if not .Submitted}}
+            <form method="post" action="/drafts/{{.ID}}/delete" onsubmit="return confirm('Delete draft #{{.ID}} and its generated files?');">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <button class="btn btn-sm btn-danger-outline" type="submit">Delete</button>
+            </form>
+            {{end}}
           </td>
         </tr>
         {{end}}
@@ -99,6 +106,13 @@
     <label>Role
       <input type="text" name="role" value="{{.App.Role}}" required>
     </label>
+    <label>Track
+      <select name="track">
+        {{range .Tracks}}
+          <option value="{{.}}" {{if eq $.App.Track .}}selected{{end}}>{{trackLabel .}}</option>
+        {{end}}
+      </select>
+    </label>
     <label>Status
       <select name="status">
         {{range .Statuses}}
@@ -106,52 +120,59 @@
         {{end}}
       </select>
     </label>
-    <label>Type
-      <select name="type">
-        <option value="">Unknown</option>
-        {{range .Types}}
-          <option value="{{.}}" {{if eq $.App.Type .}}selected{{end}}>{{.}}</option>
-        {{end}}
-      </select>
-    </label>
-    <label>Work Mode
-      <select name="work_mode">
-        <option value="">Unknown</option>
-        {{range .WorkModes}}
-          <option value="{{.}}" {{if eq $.App.WorkMode .}}selected{{end}}>{{.}}</option>
-        {{end}}
-      </select>
-    </label>
-    <label>Source
-      <input type="text" name="source" value="{{.App.Source}}">
-    </label>
-    <label>Job Link
-      <input type="url" name="job_link" value="{{.App.JobLink}}">
-    </label>
-    <label>Company Website
-      <input type="url" name="company_site" value="{{.App.CompanySite}}">
-    </label>
-    <label>Package
-      <input type="text" name="package" value="{{.App.Package}}">
-    </label>
-    <label>Email Used
-      <input type="text" name="email_used" value="{{.App.EmailUsed}}">
-    </label>
-    <label>Saved Date
-      <input type="date" name="saved_date" value="{{.App.SavedDate}}">
-    </label>
-    <label>Applied Date
-      <input type="date" name="applied_date" value="{{.App.AppliedDate}}">
-    </label>
-    <label>Expiry Date
-      <input type="date" name="expiry_date" value="{{.App.ExpiryDate}}">
-    </label>
     <label class="span-2">Job Description
       <textarea name="jd_text" rows="8">{{.App.JDText}}</textarea>
     </label>
-    <label class="span-2">Notes
-      <textarea name="notes" rows="3">{{.App.Notes}}</textarea>
-    </label>
+
+    <details class="more-details span-2">
+      <summary>More details (optional)</summary>
+      <div class="form-grid details-inner">
+        <label>Type
+          <select name="type">
+            <option value="">Unknown</option>
+            {{range .Types}}
+              <option value="{{.}}" {{if eq $.App.Type .}}selected{{end}}>{{.}}</option>
+            {{end}}
+          </select>
+        </label>
+        <label>Work Mode
+          <select name="work_mode">
+            <option value="">Unknown</option>
+            {{range .WorkModes}}
+              <option value="{{.}}" {{if eq $.App.WorkMode .}}selected{{end}}>{{.}}</option>
+            {{end}}
+          </select>
+        </label>
+        <label>Source
+          <input type="text" name="source" value="{{.App.Source}}">
+        </label>
+        <label>Package
+          <input type="text" name="package" value="{{.App.Package}}">
+        </label>
+        <label>Job Link
+          <input type="url" name="job_link" value="{{.App.JobLink}}">
+        </label>
+        <label>Company Website
+          <input type="url" name="company_site" value="{{.App.CompanySite}}">
+        </label>
+        <label>Email Used
+          <input type="text" name="email_used" value="{{.App.EmailUsed}}">
+        </label>
+        <label>Saved Date
+          <input type="date" name="saved_date" value="{{.App.SavedDate}}">
+        </label>
+        <label>Applied Date
+          <input type="date" name="applied_date" value="{{.App.AppliedDate}}">
+        </label>
+        <label>Expiry Date
+          <input type="date" name="expiry_date" value="{{.App.ExpiryDate}}">
+        </label>
+        <label class="span-2">Notes
+          <textarea name="notes" rows="3">{{.App.Notes}}</textarea>
+        </label>
+      </div>
+    </details>
+
     <div class="span-2">
       <button class="btn btn-primary" type="submit">Save Details</button>
     </div>
@@ -177,7 +198,7 @@
           <td class="muted">{{if .OldStatus}}{{.OldStatus}}{{else}}new{{end}}</td>
           <td><span class="badge status-{{.NewStatus}}">{{.NewStatus}}</span></td>
           <td>{{.Origin}}</td>
-          <td class="mono small">{{.ChangedAt}}</td>
+          <td class="mono small">{{fmtTimestamp .ChangedAt}}</td>
         </tr>
         {{end}}
       </tbody>
@@ -186,5 +207,18 @@
   {{else}}
   <p class="muted">No status changes recorded.</p>
   {{end}}
+</section>
+
+<section class="card danger-zone">
+  <h2>Danger Zone</h2>
+  <p class="muted small">Deleting this application permanently removes its status history, database records, and all generated resume files in <span class="mono">data/drafts/app_{{.App.ID}}/</span>.</p>
+  <form class="inline-form" method="post" action="/applications/{{.App.ID}}/delete" onsubmit="return confirm('Permanently delete {{.App.Company}} - {{.App.Role}} and all its drafts?');">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label class="checkbox-inline">
+      <input type="checkbox" name="confirmed" value="yes" required>
+      I confirm deleting this application and its draft files
+    </label>
+    <button class="btn btn-danger-outline" type="submit">Delete Application</button>
+  </form>
 </section>
 {{end}}

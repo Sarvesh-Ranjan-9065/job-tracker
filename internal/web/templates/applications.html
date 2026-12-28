@@ -2,12 +2,19 @@
 <div class="page-header">
   <h1>Applications</h1>
   <div class="actions">
-    <a class="btn btn-primary" href="/applications/new">New Application</a>
-    <a class="btn" href="/export.csv?q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">Export Filtered CSV</a>
+    <a class="btn btn-primary" href="/applications/new{{if .Filter.Track}}?track={{.Filter.Track}}{{end}}">New Application</a>
+    <a class="btn" href="/export.csv?track={{.Filter.Track}}&q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">Export Filtered CSV</a>
   </div>
 </div>
 
+<div class="track-tabs" role="tablist">
+  <a class="track-tab{{if eq .Filter.Track ""}} active{{end}}" href="/?q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">All</a>
+  <a class="track-tab{{if eq .Filter.Track "on_campus"}} active{{end}}" href="/?track=on_campus&q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">On-Campus</a>
+  <a class="track-tab{{if eq .Filter.Track "off_campus"}} active{{end}}" href="/?track=off_campus&q={{.Filter.Query}}&status={{.Filter.Status}}&type={{.Filter.Type}}&work_mode={{.Filter.WorkMode}}">Off-Campus</a>
+</div>
+
 <form class="filter-bar" method="get" action="/">
+  <input type="hidden" name="track" value="{{.Filter.Track}}">
   <input type="text" name="q" value="{{.Filter.Query}}" placeholder="Search company, role, source, notes">
   <select name="status">
     <option value="">All statuses</option>
@@ -28,7 +35,7 @@
     {{end}}
   </select>
   <button class="btn" type="submit">Filter</button>
-  <a class="btn btn-ghost" href="/">Reset</a>
+  <a class="btn btn-ghost" href="/{{if .Filter.Track}}?track={{.Filter.Track}}{{end}}">Reset</a>
 </form>
 
 {{if .Applications}}
@@ -38,6 +45,7 @@
       <tr>
         <th>Company</th>
         <th>Role</th>
+        {{if eq .Filter.Track ""}}<th>Track</th>{{end}}
         <th>Status</th>
         <th>Type / Mode</th>
         <th>Dates</th>
@@ -50,11 +58,12 @@
       <tr>
         <td><a class="row-link" href="/applications/{{.ID}}">{{.Company}}</a></td>
         <td>{{.Role}}</td>
+        {{if eq $.Filter.Track ""}}<td><span class="badge track-{{.Track}}">{{trackLabel .Track}}</span></td>{{end}}
         <td><span class="badge status-{{.Status}}">{{.Status}}</span></td>
         <td class="muted">{{if .Type}}{{.Type}}{{else}}-{{end}} / {{if .WorkMode}}{{.WorkMode}}{{else}}-{{end}}</td>
         <td class="muted">
-          {{if .AppliedDate}}Applied {{.AppliedDate}}{{else if .SavedDate}}Saved {{.SavedDate}}{{else}}-{{end}}
-          {{if .ExpiryDate}}<div class="small">Due {{.ExpiryDate}}</div>{{end}}
+          {{if .AppliedDate}}Applied {{fmtDate .AppliedDate}}{{else if .SavedDate}}Saved {{fmtDate .SavedDate}}{{else}}-{{end}}
+          {{if .ExpiryDate}}<div class="small">Due {{fmtDate .ExpiryDate}}</div>{{end}}
         </td>
         <td>{{.DraftCount}}</td>
         <td>
@@ -72,7 +81,7 @@
 {{else}}
 <div class="empty-state">
   <p>No applications match the current filters.</p>
-  <a class="btn btn-primary" href="/applications/new">Add your first application</a>
+  <a class="btn btn-primary" href="/applications/new{{if .Filter.Track}}?track={{.Filter.Track}}{{end}}">Add an application</a>
 </div>
 {{end}}
 {{end}}

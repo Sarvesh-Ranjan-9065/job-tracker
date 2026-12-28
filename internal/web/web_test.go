@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,7 +13,9 @@ import (
 
 	"job-tracker/internal/config"
 	"job-tracker/internal/db"
+	"job-tracker/internal/profile"
 	"job-tracker/internal/store"
+	"job-tracker/internal/tailor"
 )
 
 func newTestServer(t *testing.T) (*Server, *store.Store, config.Config) {
@@ -214,6 +217,22 @@ func TestApplicationDraftEditLockAndSwapFlow(t *testing.T) {
 		t.Fatalf("unexpected CSV response %d: %s", csvRec.Code, csvRec.Body.String())
 	}
 
+	// 9b. Verify custom PNG page viewer streams valid PNG bytes when pdftoppm is installed.
+	pngReq := httptest.NewRequest(http.MethodGet, "/drafts/2/page/1.png", nil)
+	pngRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(pngRec, pngReq)
+	if pngRec.Code == http.StatusOK {
+		if ct := pngRec.Header().Get("Content-Type"); ct != "image/png" {
+			t.Fatalf("expected image/png, got %q", ct)
+		}
+		b := pngRec.Body.Bytes()
+		if len(b) < 8 || string(b[:4]) != "\x89PNG" {
+			t.Fatalf("expected valid PNG signature, got %d bytes", len(b))
+		}
+	} else if pngRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unexpected PNG page response %d: %s", pngRec.Code, pngRec.Body.String())
+	}
+
 	// 10. Restore permissions so t.TempDir() cleanup succeeds cleanly.
 	d2PDF := filepath.Join(cfg.DraftsDir, filepath.FromSlash(d2.PDFPath))
 	_ = os.Chmod(d2PDF, 0o644)
@@ -257,5 +276,205 @@ func TestStopButtonInvokesShutdownBackup(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, "tracker_test.db") || !strings.Contains(body, "not mounted") {
 		t.Fatalf("expected backup report in stopped page, got:\n%s", body)
+	}
+}
+
+func TestBatchAInlineMarkupJSONCompileRawAndDeletes(t *testing.T) {
+	srv, st, cfg := newTestServer(t)
+	tok, cookie := fetchCSRF(t, srv, "/applications/new")
+
+	postForm := func(path string, values url.Values, acceptJSON bool) *httptest.ResponseRecorder {
+		t.Helper()
+		values.Set("csrf_token", tok)
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(values.Encode()))
+		req.Host = "127.0.0.1:47311"
+		req.Header.Set("Origin", "http://127.0.0.1:47311")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if acceptJSON {
+			req.Header.Set("Accept", "application/json")
+		}
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Verify timestamp and date formatters.
+	if got := formatDate("2026-12-28"); got != "28-12-2026" {
+		t.Fatalf("unexpected formatDate: %q", got)
+	}
+	if got := formatTimestamp("2026-12-28T00:00:00Z"); !strings.Contains(got, "-") || !strings.Contains(got, ":") {
+		t.Fatalf("unexpected formatTimestamp: %q", got)
+	}
+
+	// Create application and manual draft.
+	postForm("/applications", url.Values{"company": {"Delta Co"}, "role": {"Engineer"}}, false)
+	postForm("/applications/1/drafts/manual", url.Values{}, false)
+
+	// Compile via JSON endpoint with inline **bold** and *italic* markup.
+	rec := postForm("/drafts/1", url.Values{
+		"edu_ids":               {"edu_01"},
+		"skill_ids":             {"skill_lang"},
+		"item_ids":              {"exp_01"},
+		"bullet_ids":            {"exp_01_b1"},
+		"bullet_text_exp_01_b1": {"Built a **Go & SQLite** service with *fast* tracking across 12 repositories."},
+	}, true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 JSON compile, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode JSON compile response: %v", err)
+	}
+	rawTex, _ := payload["raw_tex"].(string)
+	if !strings.Contains(rawTex, `\textbf{Go \& SQLite}`) || !strings.Contains(rawTex, `\textit{fast}`) {
+		t.Fatalf("expected escaped bold and italic in compiled tex:\n%s", rawTex)
+	}
+
+	// Save custom raw .tex via JSON endpoint.
+	rawRec := postForm("/drafts/1/raw", url.Values{"raw_tex": {rawTex + "\n% raw edit\n"}}, true)
+	if rawRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 raw compile, got %d: %s", rawRec.Code, rawRec.Body.String())
+	}
+	var rawResp map[string]any
+	if err := json.Unmarshal(rawRec.Body.Bytes(), &rawResp); err != nil {
+		t.Fatalf("decode raw JSON response: %v", err)
+	}
+	if rm, _ := rawResp["raw_mode"].(bool); !rm {
+		t.Fatalf("expected raw_mode=true after raw save, got %+v", rawResp)
+	}
+
+	// Lock draft #1 (ensure PDF stub exists if latexmk was unavailable).
+	d1, _ := st.GetDocument(context.Background(), 1)
+	if d1.PDFPath == "" {
+		stubRel := "app_1/draft_1.pdf"
+		stubAbs := filepath.Join(cfg.DraftsDir, stubRel)
+		_ = os.MkdirAll(filepath.Dir(stubAbs), 0o755)
+		_ = os.WriteFile(stubAbs, []byte("%PDF-1.4\n"), 0o644)
+		d1.PDFPath = stubRel
+		_ = st.UpdateDocumentDraft(context.Background(), d1)
+	}
+	postForm("/drafts/1/submit", url.Values{"confirmed": {"yes"}}, false)
+
+	// Deleting a locked draft without explicit confirmation must fail.
+	delNoConfirm := postForm("/drafts/1/delete", url.Values{}, false)
+	if !strings.Contains(delNoConfirm.Header().Get("Location"), "explicit+confirmation+required") {
+		t.Fatalf("expected lock delete confirmation error, got %s", delNoConfirm.Header().Get("Location"))
+	}
+
+	// Deleting locked draft WITH confirmation succeeds and removes files on disk.
+	delOK := postForm("/drafts/1/delete", url.Values{"confirmed": {"yes"}}, false)
+	if delOK.Code != http.StatusSeeOther || !strings.HasPrefix(delOK.Header().Get("Location"), "/applications/1") {
+		t.Fatalf("expected redirect to /applications/1, got %d (%s)", delOK.Code, delOK.Header().Get("Location"))
+	}
+	if _, err := os.Stat(filepath.Join(cfg.DraftsDir, filepath.FromSlash(d1.TexPath))); !os.IsNotExist(err) {
+		t.Fatalf("expected deleted draft tex removed from disk")
+	}
+
+	// Deleting application without confirmation must be refused.
+	appDelNoConfirm := postForm("/applications/1/delete", url.Values{}, false)
+	if !strings.Contains(appDelNoConfirm.Header().Get("Location"), "confirm+deletion") {
+		t.Fatalf("expected app delete confirmation error, got %s", appDelNoConfirm.Header().Get("Location"))
+	}
+
+	// Deleting application WITH confirmation removes DB row and app draft directory.
+	appDelOK := postForm("/applications/1/delete", url.Values{"confirmed": {"yes"}}, false)
+	if appDelOK.Code != http.StatusSeeOther || !strings.HasPrefix(appDelOK.Header().Get("Location"), "/?notice=") {
+		t.Fatalf("expected redirect home after app delete, got %d (%s)", appDelOK.Code, appDelOK.Header().Get("Location"))
+	}
+	if _, err := os.Stat(filepath.Join(cfg.DraftsDir, "app_1")); !os.IsNotExist(err) {
+		t.Fatalf("expected app_1 draft directory removed")
+	}
+}
+
+type stubRefiner struct {
+	lastReq tailor.RefineRequest
+}
+
+func (s *stubRefiner) Refine(_ context.Context, req tailor.RefineRequest) (tailor.RefineResponse, string, error) {
+	s.lastReq = req
+	return tailor.RefineResponse{
+		Rewrites: []tailor.TailoredBullet{
+			{
+				ID: "exp_01_b1",
+				Spans: []profile.TextSpan{
+					{Text: "Built a "},
+					{Text: "Go & SQLite", Bold: true},
+					{Text: " metrics API across 12 repos."},
+				},
+			},
+		},
+		Notes: []string{"Shortened phrasing"},
+	}, "mock-refiner", nil
+}
+
+func TestBatchBTrackTabsAndStatelessRefine(t *testing.T) {
+	srv, st, _ := newTestServer(t)
+	stub := &stubRefiner{}
+	srv.SetRefinerFactory(func() (tailor.Refiner, error) {
+		return stub, nil
+	})
+
+	tok, cookie := fetchCSRF(t, srv, "/applications/new")
+	postForm := func(path string, values url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		values.Set("csrf_token", tok)
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(values.Encode()))
+		req.Host = "127.0.0.1:47311"
+		req.Header.Set("Origin", "http://127.0.0.1:47311")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	postForm("/applications", url.Values{
+		"track":   {"on_campus"},
+		"company": {"Campus Tech"},
+		"role":    {"SDE Intern"},
+		"jd_text": {"Looking for Go intern. Reach tpc@example.com."},
+	})
+	postForm("/applications", url.Values{
+		"track":   {"off_campus"},
+		"company": {"External Corp"},
+		"role":    {"Backend Dev"},
+	})
+
+	// On-Campus tab shows only Campus Tech.
+	onReq := httptest.NewRequest(http.MethodGet, "/?track=on_campus", nil)
+	onRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(onRec, onReq)
+	if onRec.Code != http.StatusOK || !strings.Contains(onRec.Body.String(), "Campus Tech") || strings.Contains(onRec.Body.String(), "External Corp") {
+		t.Fatalf("unexpected on_campus tab response: %d", onRec.Code)
+	}
+
+	// Create one manual draft and call stateless refine on exp_01_b1.
+	postForm("/applications/1/drafts/manual", url.Values{})
+	refRec := postForm("/drafts/1/refine", url.Values{
+		"scope":                 {"exp_01_b1"},
+		"instruction":           {"Shorten for resume"},
+		"bullet_text_exp_01_b1": {"Built a local REST service in Go and SQLite to track internal build metrics across 12 repositories."},
+	})
+	if refRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 refine response, got %d: %s", refRec.Code, refRec.Body.String())
+	}
+	if strings.Contains(stub.lastReq.JDText, "tpc@example.com") {
+		t.Fatalf("JD email leaked to refiner: %s", stub.lastReq.JDText)
+	}
+
+	var refResp map[string]any
+	if err := json.Unmarshal(refRec.Body.Bytes(), &refResp); err != nil {
+		t.Fatalf("decode refine response: %v", err)
+	}
+	rewrites, _ := refResp["rewrites"].([]any)
+	if len(rewrites) != 1 {
+		t.Fatalf("expected 1 rewrite, got %+v", refResp)
+	}
+
+	// Ensure stateless refine did not create extra document rows.
+	docs, err := st.ListDocuments(context.Background(), 1)
+	if err != nil || len(docs) != 1 {
+		t.Fatalf("expected exactly 1 document row after refine, got %d (err=%v)", len(docs), err)
 	}
 }

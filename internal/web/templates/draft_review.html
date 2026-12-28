@@ -1,219 +1,333 @@
 {{define "content"}}
-<div class="page-header">
-  <div>
-    <h1>Draft #{{.Doc.ID}} - {{.App.Company}} ({{.App.Role}})</h1>
-    <p class="muted small">
-      Model: <strong>{{.Doc.Model}}</strong>
-      | Hash: <span class="mono">{{if .Doc.ContentHash}}{{shortHash .Doc.ContentHash}}{{else}}-{{end}}</span>
-      {{if gt .Draft.Pages 0}}| Pages: {{.Draft.Pages}}/{{.Draft.MaxPages}}{{end}}
-      {{if .Doc.Submitted}}| <span class="badge badge-locked">Submitted (Locked)</span>{{end}}
-    </p>
-  </div>
-  <div class="actions">
-    <a class="btn" href="/applications/{{.App.ID}}">Back to Application</a>
-    {{if .HasPDF}}<a class="btn" href="/drafts/{{.Doc.ID}}/pdf" target="_blank">Open PDF</a>{{end}}
-    {{if .HasTeX}}<a class="btn btn-ghost" href="/drafts/{{.Doc.ID}}/tex" target="_blank">View TeX</a>{{end}}
-  </div>
-</div>
+<div class="editor-split" id="draft-editor-root"
+     data-doc-id="{{.Doc.ID}}"
+     data-can-edit="{{.StatusCanEdit}}"
+     data-initial-tab="{{.InitialTab}}"
+     data-has-pdftoppm="{{.HasPdftoppm}}"
+     data-csrf="{{.CSRFToken}}">
 
-{{if .Draft.CompileError}}
-<div class="alert alert-error">PDF compilation warning: {{.Draft.CompileError}}</div>
-{{end}}
-{{if .Draft.PageWarning}}
-<div class="alert alert-warning">{{.Draft.PageWarning}}</div>
-{{end}}
-{{if .Draft.DroppedIDs}}
-<div class="alert alert-notice">Dropped for page limit: {{range $i, $id := .Draft.DroppedIDs}}{{if $i}}, {{end}}{{$id}}{{end}}</div>
-{{end}}
-
-{{if .Doc.Submitted}}
-<div class="card locked-banner">
-  <strong>This draft is marked as submitted and locked (file permissions set to read-only).</strong>
-  To modify it, first explicitly mark a different draft as submitted on the application page.
-</div>
-{{else}}
-<section class="card submit-box">
-  <div class="section-head">
-    <div>
-      <h2>Lock as Submitted Resume</h2>
-      <p class="muted small">Marks this exact PDF as the version sent to {{.App.Company}} and sets the files read-only on disk.</p>
-    </div>
-  </div>
-  <form class="inline-form" method="post" action="/drafts/{{.Doc.ID}}/submit">
-    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    {{if gt .OtherSubmittedDocID 0}}
-      <label class="checkbox-inline">
-        <input type="checkbox" name="confirmed" value="yes" required>
-        I confirm replacing submitted draft #{{.OtherSubmittedDocID}} with draft #{{.Doc.ID}}
-      </label>
-    {{else}}
-      <input type="hidden" name="confirmed" value="yes">
-    {{end}}
-    <button class="btn btn-primary" type="submit" {{if not .HasPDF}}disabled{{end}}>Mark as Submitted (Lock)</button>
-  </form>
-</section>
-{{end}}
-
-<form method="post" action="/drafts/{{.Doc.ID}}">
-  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-
-  <section class="card">
-    <div class="section-head">
-      <h2>Sections Included</h2>
-      {{if .StatusCanEdit}}
-        <button class="btn btn-primary" type="submit">Save & Recompile PDF</button>
-      {{end}}
+  <!-- Left Pane: Draft Header / Refine / Tabs / Structured or Raw TeX / Actions -->
+  <div class="editor-pane-left">
+    <div class="draft-inline-header">
+      <div class="draft-title-group">
+        <a class="btn btn-sm btn-ghost back-link" href="/applications/{{.App.ID}}">&lt;- Back</a>
+        <div>
+          <h1>Draft #{{.Doc.ID}} - {{.App.Company}} ({{.App.Role}})</h1>
+          <p class="muted small">
+            Model: <strong>{{.Doc.Model}}</strong>
+            | Hash: <span id="doc-hash" class="mono">{{if .Doc.ContentHash}}{{shortHash .Doc.ContentHash}}{{else}}-{{end}}</span>
+            | Pages: <span id="doc-pages">{{if gt .Draft.Pages 0}}{{.Draft.Pages}}/{{.Draft.MaxPages}}{{else}}-{{end}}</span>
+            | Created: {{fmtTimestamp .Doc.CreatedAt}}
+            {{if .Doc.Submitted}}| <span class="badge badge-locked">Submitted (Locked)</span>{{end}}
+            {{if .Draft.RawMode}}| <span id="raw-mode-badge" class="badge">Raw TeX Mode</span>{{else}}<span id="raw-mode-badge" class="badge" hidden>Raw TeX Mode</span>{{end}}
+          </p>
+        </div>
+      </div>
     </div>
 
-    {{if .Master.Summary.Enabled}}
-    <label>Summary
-      <textarea name="summary" rows="2" {{if not .StatusCanEdit}}disabled{{end}}>{{.Draft.Summary}}</textarea>
-    </label>
-    {{end}}
+    <div id="compile-error-box" class="alert alert-error"{{if not .Draft.CompileError}} hidden{{end}}>{{if .Draft.CompileError}}PDF compilation warning: {{.Draft.CompileError}}{{end}}</div>
+    <div id="page-warning-box" class="alert alert-warning"{{if not .Draft.PageWarning}} hidden{{end}}>{{.Draft.PageWarning}}</div>
+    <div id="dropped-ids-box" class="alert alert-notice"{{if not .Draft.DroppedIDs}} hidden{{end}}>{{if .Draft.DroppedIDs}}Dropped for page limit: {{range $i, $id := .Draft.DroppedIDs}}{{if $i}}, {{end}}{{$id}}{{end}}{{end}}</div>
 
-    <div class="check-groups">
-      <div>
-        <h3>Education</h3>
-        {{range .Master.Education}}
-        <label class="checkbox-row">
-          <input type="checkbox" name="edu_ids" value="{{.ID}}"
-            {{if contains $.Draft.SelectedEducationIDs .ID}}checked{{end}}
-            {{if not $.StatusCanEdit}}disabled{{end}}>
-          <span>{{.Institution}} - {{.Degree}} <span class="mono muted small">({{.ID}})</span></span>
-        </label>
-        {{end}}
-      </div>
-      <div>
-        <h3>Skills</h3>
-        {{range .Master.Skills}}
-        <label class="checkbox-row">
-          <input type="checkbox" name="skill_ids" value="{{.ID}}"
-            {{if contains $.Draft.SelectedSkillIDs .ID}}checked{{end}}
-            {{if not $.StatusCanEdit}}disabled{{end}}>
-          <span>{{.Category}} <span class="mono muted small">({{.ID}})</span></span>
-        </label>
-        {{end}}
-      </div>
-      {{if .Master.Achievements}}
-      <div>
-        <h3>Achievements</h3>
-        {{range .Master.Achievements}}
-        <label class="checkbox-row">
-          <input type="checkbox" name="ach_ids" value="{{.ID}}"
-            {{if contains $.Draft.SelectedAchievementIDs .ID}}checked{{end}}
-            {{if not $.StatusCanEdit}}disabled{{end}}>
-          <span>{{.Text}} <span class="mono muted small">({{.ID}})</span></span>
-        </label>
-        {{end}}
-      </div>
-      {{end}}
+    {{if .Doc.Submitted}}
+    <div class="card locked-banner">
+      <strong>This draft is marked as submitted and locked (read-only on disk).</strong>
+      To edit it, explicitly select a different draft as submitted on the application page.
     </div>
-  </section>
-
-  <section class="card">
-    <h2>Side-by-Side Diff Review and Manual Editor</h2>
-    <p class="muted small">Compare the original master YAML bullet (left) with the draft text (right). Edits here compile locally with zero AI calls.</p>
-
-    {{if .Draft.Experience}}
-    <h3>Experience</h3>
-    {{range .Draft.Experience}}
-      <div class="entry-block">
-        <label class="entry-header checkbox-row">
-          <input type="checkbox" name="item_ids" value="{{.ID}}"
-            {{if .Selected}}checked{{end}}
-            {{if not $.StatusCanEdit}}disabled{{end}}>
-          <strong>{{.Title}}</strong>
-          <span class="muted">{{.Subtitle}}{{if .DateRange}} ({{.DateRange}}){{end}}</span>
-          <span class="mono muted small">{{.ID}}</span>
-        </label>
-        <div class="diff-head">
-          <div>Original (master YAML)</div>
-          <div>Draft text (editable)</div>
-        </div>
-        {{range .Bullets}}
-        <div class="diff-row">
-          <div class="diff-orig">
-            <div class="mono small muted">{{.ID}}</div>
-            <p>{{.Original}}</p>
-          </div>
-          <div class="diff-edit">
-            <label class="checkbox-row small">
-              <input type="checkbox" name="bullet_ids" value="{{.ID}}"
-                {{if .Selected}}checked{{end}}
-                {{if not $.StatusCanEdit}}disabled{{end}}>
-              Include bullet
-            </label>
-            <textarea name="bullet_text_{{.ID}}" rows="3" {{if not $.StatusCanEdit}}disabled{{end}}>{{.Text}}</textarea>
-            {{if .Warnings}}
-            <div class="warning-list">
-              {{range .Warnings}}
-                <span class="warn-pill" title="{{.Message}}">{{.Code}}{{if .Token}}: {{.Token}}{{end}}</span>
-              {{end}}
-            </div>
-            {{end}}
-          </div>
-        </div>
-        {{end}}
-      </div>
-    {{end}}
-    {{end}}
-
-    {{if .Draft.Projects}}
-    <h3>Projects</h3>
-    {{range .Draft.Projects}}
-      <div class="entry-block">
-        <label class="entry-header checkbox-row">
-          <input type="checkbox" name="item_ids" value="{{.ID}}"
-            {{if .Selected}}checked{{end}}
-            {{if not $.StatusCanEdit}}disabled{{end}}>
-          <strong>{{.Title}}</strong>
-          <span class="muted">{{.Subtitle}}{{if .DateRange}} ({{.DateRange}}){{end}}</span>
-          <span class="mono muted small">{{.ID}}</span>
-        </label>
-        <div class="diff-head">
-          <div>Original (master YAML)</div>
-          <div>Draft text (editable)</div>
-        </div>
-        {{range .Bullets}}
-        <div class="diff-row">
-          <div class="diff-orig">
-            <div class="mono small muted">{{.ID}}</div>
-            <p>{{.Original}}</p>
-          </div>
-          <div class="diff-edit">
-            <label class="checkbox-row small">
-              <input type="checkbox" name="bullet_ids" value="{{.ID}}"
-                {{if .Selected}}checked{{end}}
-                {{if not $.StatusCanEdit}}disabled{{end}}>
-              Include bullet
-            </label>
-            <textarea name="bullet_text_{{.ID}}" rows="3" {{if not $.StatusCanEdit}}disabled{{end}}>{{.Text}}</textarea>
-            {{if .Warnings}}
-            <div class="warning-list">
-              {{range .Warnings}}
-                <span class="warn-pill" title="{{.Message}}">{{.Code}}{{if .Token}}: {{.Token}}{{end}}</span>
-              {{end}}
-            </div>
-            {{end}}
-          </div>
-        </div>
-        {{end}}
-      </div>
-    {{end}}
     {{end}}
 
     {{if .StatusCanEdit}}
-    <div class="actions">
-      <button class="btn btn-primary" type="submit">Save & Recompile PDF</button>
-    </div>
+    <section class="card refine-box">
+      <div class="section-head">
+        <h2>Refine with AI (one-shot, no history)</h2>
+        <button id="undo-refine-btn" class="btn btn-sm btn-ghost" type="button" hidden>Undo Last Apply</button>
+      </div>
+      <div class="refine-controls">
+        <select id="refine-scope">
+          <option value="all">Included bullets</option>
+          {{range .Draft.Experience}}
+            <option value="{{.ID}}">Experience: {{.Title}} ({{.ID}})</option>
+            {{range .Bullets}}
+              <option value="{{.ID}}">  Bullet: {{.ID}}</option>
+            {{end}}
+          {{end}}
+          {{range .Draft.Projects}}
+            <option value="{{.ID}}">Project: {{.Title}} ({{.ID}})</option>
+            {{range .Bullets}}
+              <option value="{{.ID}}">  Bullet: {{.ID}}</option>
+            {{end}}
+          {{end}}
+        </select>
+        <input id="refine-instruction" type="text" placeholder="e.g., shorten to 1 line, emphasize Go and SQL for this JD">
+        <button id="refine-btn" class="btn btn-sm btn-primary" type="button">Ask AI</button>
+      </div>
+      <div id="refine-status" class="small muted refine-status"></div>
+      <div id="refine-result" class="refine-result" hidden>
+        <div id="refine-meta" class="small muted"></div>
+        <div id="refine-items"></div>
+        <div id="refine-notes" class="small muted"></div>
+        <div class="actions">
+          <button id="apply-refine-btn" class="btn btn-sm btn-primary" type="button">Apply Suggestion</button>
+          <button id="discard-refine-btn" class="btn btn-sm btn-ghost" type="button">Discard</button>
+        </div>
+      </div>
+    </section>
     {{end}}
-  </section>
-</form>
 
-{{if .HasPDF}}
-<section class="card">
-  <h2>PDF Preview</h2>
-  <iframe class="pdf-frame" src="/drafts/{{.Doc.ID}}/pdf" title="Resume PDF preview"></iframe>
-</section>
-{{end}}
+    <div class="mode-tabs" role="tablist">
+      <button type="button" class="tab-btn{{if ne .InitialTab "raw"}} active{{end}}" data-tab-target="structured">Structured Editor</button>
+      <button type="button" class="tab-btn{{if eq .InitialTab "raw"}} active{{end}}" data-tab-target="raw">Raw .tex</button>
+    </div>
+
+    <div id="panel-structured" class="tab-panel"{{if eq .InitialTab "raw"}} hidden{{end}}>
+      <form id="structured-form" method="post" action="/drafts/{{.Doc.ID}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+
+        <details class="card outline-details" open>
+          <summary class="outline-summary">
+            <span>Sections Included</span>
+            <span class="muted small">Use **bold** and *italic* in bullets</span>
+          </summary>
+
+          {{if .Master.Summary.Enabled}}
+          <label class="field-block">Summary
+            <textarea name="summary" rows="2" {{if not .StatusCanEdit}}disabled{{end}}>{{.Draft.Summary}}</textarea>
+          </label>
+          {{end}}
+
+          <div class="check-groups">
+            <div>
+              <h3>Education</h3>
+              {{range .Master.Education}}
+              <label class="checkbox-row">
+                <input type="checkbox" name="edu_ids" value="{{.ID}}"
+                  {{if contains $.Draft.SelectedEducationIDs .ID}}checked{{end}}
+                  {{if not $.StatusCanEdit}}disabled{{end}}>
+                <span>{{.Institution}} - {{.Degree}} <span class="mono muted small">({{.ID}})</span></span>
+              </label>
+              {{end}}
+            </div>
+            <div>
+              <h3>Skills</h3>
+              {{range .Master.Skills}}
+              <label class="checkbox-row">
+                <input type="checkbox" name="skill_ids" value="{{.ID}}"
+                  {{if contains $.Draft.SelectedSkillIDs .ID}}checked{{end}}
+                  {{if not $.StatusCanEdit}}disabled{{end}}>
+                <span>{{.Category}} <span class="mono muted small">({{.ID}})</span></span>
+              </label>
+              {{end}}
+            </div>
+            {{if .Master.Achievements}}
+            <div>
+              <h3>Achievements</h3>
+              {{range .Master.Achievements}}
+              <label class="checkbox-row">
+                <input type="checkbox" name="ach_ids" value="{{.ID}}"
+                  {{if contains $.Draft.SelectedAchievementIDs .ID}}checked{{end}}
+                  {{if not $.StatusCanEdit}}disabled{{end}}>
+                <span>{{.Text}} <span class="mono muted small">({{.ID}})</span></span>
+              </label>
+              {{end}}
+            </div>
+            {{end}}
+          </div>
+        </details>
+
+        <section class="card">
+          <h2>Bullets (Original vs. Editable)</h2>
+          {{if .Draft.RawMode}}
+            <div class="alert alert-warning">This draft was last compiled from Raw .tex. Saving from the Structured Editor will regenerate the .tex file from these bullets.</div>
+          {{end}}
+
+          {{if .Draft.Experience}}
+          <h3>Experience</h3>
+          {{range .Draft.Experience}}
+            <div class="entry-block">
+              <label class="entry-header checkbox-row">
+                <input type="checkbox" name="item_ids" value="{{.ID}}"
+                  {{if .Selected}}checked{{end}}
+                  {{if not $.StatusCanEdit}}disabled{{end}}>
+                <strong>{{.Title}}</strong>
+                <span class="muted">{{.Subtitle}}{{if .DateRange}} ({{.DateRange}}){{end}}</span>
+                <span class="mono muted small">{{.ID}}</span>
+              </label>
+              {{range .Bullets}}
+              <div class="diff-stack">
+                <div class="diff-orig-compact">
+                  <span class="mono small muted">{{.ID}} (original):</span> {{.Original}}
+                </div>
+                <div class="diff-edit-compact">
+                  <div class="bullet-toolbar">
+                    <label class="checkbox-inline small">
+                      <input type="checkbox" name="bullet_ids" value="{{.ID}}"
+                        {{if .Selected}}checked{{end}}
+                        {{if not $.StatusCanEdit}}disabled{{end}}>
+                      Include
+                    </label>
+                    {{if $.StatusCanEdit}}
+                    <div class="fmt-buttons">
+                      <button type="button" class="btn btn-sm fmt-btn" data-wrap="**" data-target="bullet_text_{{.ID}}" title="Bold selected text (**text**)"><strong>B</strong></button>
+                      <button type="button" class="btn btn-sm fmt-btn" data-wrap="*" data-target="bullet_text_{{.ID}}" title="Italic selected text (*text*)"><em>I</em></button>
+                    </div>
+                    {{end}}
+                  </div>
+                  <textarea id="bullet_text_{{.ID}}" name="bullet_text_{{.ID}}" rows="3" {{if not $.StatusCanEdit}}disabled{{end}}>{{.Text}}</textarea>
+                  <div class="warning-list" data-warnings-for="{{.ID}}">
+                    {{range .Warnings}}
+                      <span class="warn-pill" title="{{.Message}}">{{.Code}}{{if .Token}}: {{.Token}}{{end}}</span>
+                    {{end}}
+                  </div>
+                </div>
+              </div>
+              {{end}}
+            </div>
+          {{end}}
+          {{end}}
+
+          {{if .Draft.Projects}}
+          <h3>Projects</h3>
+          {{range .Draft.Projects}}
+            <div class="entry-block">
+              <label class="entry-header checkbox-row">
+                <input type="checkbox" name="item_ids" value="{{.ID}}"
+                  {{if .Selected}}checked{{end}}
+                  {{if not $.StatusCanEdit}}disabled{{end}}>
+                <strong>{{.Title}}</strong>
+                <span class="muted">{{.Subtitle}}{{if .DateRange}} ({{.DateRange}}){{end}}</span>
+                <span class="mono muted small">{{.ID}}</span>
+              </label>
+              {{range .Bullets}}
+              <div class="diff-stack">
+                <div class="diff-orig-compact">
+                  <span class="mono small muted">{{.ID}} (original):</span> {{.Original}}
+                </div>
+                <div class="diff-edit-compact">
+                  <div class="bullet-toolbar">
+                    <label class="checkbox-inline small">
+                      <input type="checkbox" name="bullet_ids" value="{{.ID}}"
+                        {{if .Selected}}checked{{end}}
+                        {{if not $.StatusCanEdit}}disabled{{end}}>
+                      Include
+                    </label>
+                    {{if $.StatusCanEdit}}
+                    <div class="fmt-buttons">
+                      <button type="button" class="btn btn-sm fmt-btn" data-wrap="**" data-target="bullet_text_{{.ID}}" title="Bold selected text (**text**)"><strong>B</strong></button>
+                      <button type="button" class="btn btn-sm fmt-btn" data-wrap="*" data-target="bullet_text_{{.ID}}" title="Italic selected text (*text*)"><em>I</em></button>
+                    </div>
+                    {{end}}
+                  </div>
+                  <textarea id="bullet_text_{{.ID}}" name="bullet_text_{{.ID}}" rows="3" {{if not $.StatusCanEdit}}disabled{{end}}>{{.Text}}</textarea>
+                  <div class="warning-list" data-warnings-for="{{.ID}}">
+                    {{range .Warnings}}
+                      <span class="warn-pill" title="{{.Message}}">{{.Code}}{{if .Token}}: {{.Token}}{{end}}</span>
+                    {{end}}
+                  </div>
+                </div>
+              </div>
+              {{end}}
+            </div>
+          {{end}}
+          {{end}}
+        </section>
+      </form>
+    </div>
+
+    <div id="panel-raw" class="tab-panel"{{if ne .InitialTab "raw"}} hidden{{end}}>
+      <form id="raw-form" method="post" action="/drafts/{{.Doc.ID}}/raw">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <section class="card">
+          <div class="section-head">
+            <h2>Raw LaTeX Source</h2>
+            <span class="muted small">Direct edit detaches from structured diffing until you re-save from Structured Editor.</span>
+          </div>
+          <textarea id="raw-tex-input" class="mono raw-tex-area" name="raw_tex" rows="28" {{if not .StatusCanEdit}}disabled{{end}}>{{.Draft.RawTeX}}</textarea>
+        </section>
+      </form>
+    </div>
+
+    {{if not .Doc.Submitted}}
+    <section class="card submit-box">
+      <h2>Lock as Submitted Resume</h2>
+      <p class="muted small">Marks this exact PDF as the version sent to {{.App.Company}} and sets files read-only on disk.</p>
+      <form class="inline-form" method="post" action="/drafts/{{.Doc.ID}}/submit">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        {{if gt .OtherSubmittedDocID 0}}
+          <label class="checkbox-inline">
+            <input type="checkbox" name="confirmed" value="yes" required>
+            Confirm replacing submitted draft #{{.OtherSubmittedDocID}}
+          </label>
+        {{else}}
+          <input type="hidden" name="confirmed" value="yes">
+        {{end}}
+        <button id="submit-lock-btn" class="btn btn-primary" type="submit" {{if not .HasPDF}}disabled{{end}}>Mark as Submitted (Lock)</button>
+      </form>
+    </section>
+    {{end}}
+
+    <section class="card danger-zone">
+      <h2>Delete Draft</h2>
+      <p class="muted small">Removes draft #{{.Doc.ID}} from SQLite and deletes its generated files on disk.</p>
+      <form class="inline-form" method="post" action="/drafts/{{.Doc.ID}}/delete" onsubmit="return confirm('Delete draft #{{.Doc.ID}} and its generated files?');">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        {{if .Doc.Submitted}}
+          <label class="checkbox-inline">
+            <input type="checkbox" name="confirmed" value="yes" required>
+            I confirm deleting this submitted (locked) draft
+          </label>
+        {{else}}
+          <input type="hidden" name="confirmed" value="yes">
+        {{end}}
+        <button class="btn btn-danger-outline" type="submit">Delete Draft</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- Right Pane: Custom Minimal White-Paper PDF Viewer -->
+  <aside id="pdf-viewer-pane" class="editor-pane-right">
+    <div class="preview-toolbar">
+      <div class="preview-controls">
+        {{if .StatusCanEdit}}
+          <button id="compile-btn" class="btn btn-primary btn-sm" type="button" title="Ctrl+S or Ctrl+Enter">Compile</button>
+          <label class="inline-label small">Auto
+            <select id="auto-compile-select">
+              <option value="0">Off</option>
+              <option value="3000">3s</option>
+              <option value="5000">5s</option>
+            </select>
+          </label>
+        {{else}}
+          <span class="badge badge-locked">Read-only</span>
+        {{end}}
+        <span id="compile-status" class="small muted">Ready</span>
+      </div>
+
+      <div class="viewer-controls">
+        <button id="zoom-out-btn" class="btn btn-sm btn-ghost" type="button" title="Zoom out">-</button>
+        <span id="zoom-label" class="small mono viewer-zoom">100%</span>
+        <button id="zoom-in-btn" class="btn btn-sm btn-ghost" type="button" title="Zoom in">+</button>
+        <button id="zoom-fit-btn" class="btn btn-sm btn-ghost" type="button" title="Fit width">Fit</button>
+        <button id="fullscreen-btn" class="btn btn-sm btn-ghost" type="button" title="Toggle fullscreen">Full</button>
+        <a id="download-pdf-link" class="btn btn-sm" href="/drafts/{{.Doc.ID}}/pdf?download=1"{{if not .HasPDF}} hidden{{end}}>Download</a>
+      </div>
+    </div>
+
+    <div id="preview-well" class="preview-frame-wrap">
+      {{if .HasPdftoppm}}
+        <div id="pdf-pages-container" class="pdf-pages-container"{{if not .HasPDF}} hidden{{end}}>
+          {{range .PageNumbers}}
+            <div class="pdf-paper-sheet">
+              <img class="pdf-page-img" src="/drafts/{{$.Doc.ID}}/page/{{.}}.png" alt="Resume page {{.}}">
+            </div>
+          {{end}}
+        </div>
+      {{else}}
+        <iframe id="pdf-preview-fallback" class="pdf-frame-split"{{if not .HasPDF}} hidden{{end}} src="{{if .HasPDF}}/drafts/{{.Doc.ID}}/pdf{{end}}" title="Resume PDF preview"></iframe>
+      {{end}}
+      <div id="pdf-empty-msg" class="pdf-empty"{{if .HasPDF}} hidden{{end}}>No compiled PDF yet. Click Compile to generate one.</div>
+    </div>
+  </aside>
+</div>
+
+<script src="/static/editor.js"></script>
 {{end}}

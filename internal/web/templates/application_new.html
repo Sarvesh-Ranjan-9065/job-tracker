@@ -1,7 +1,7 @@
 {{define "content"}}
 <div class="page-header">
   <h1>New Application</h1>
-  <a class="btn" href="/">Back to Applications</a>
+  <a class="btn" href="/{{if .App.Track}}?track={{.App.Track}}{{end}}">Back to Applications</a>
 </div>
 
 <form class="card form-grid" method="post" action="/applications">
@@ -14,6 +14,13 @@
     <input type="text" name="role" value="{{.App.Role}}" required>
   </label>
 
+  <label>Track
+    <select name="track">
+      {{range .Tracks}}
+        <option value="{{.}}" {{if eq $.App.Track .}}selected{{end}}>{{trackLabel .}}</option>
+      {{end}}
+    </select>
+  </label>
   <label>Status
     <select name="status">
       {{range .Statuses}}
@@ -21,58 +28,59 @@
       {{end}}
     </select>
   </label>
-  <label>Type
-    <select name="type">
-      <option value="">Unknown</option>
-      {{range .Types}}
-        <option value="{{.}}" {{if eq $.App.Type .}}selected{{end}}>{{.}}</option>
-      {{end}}
-    </select>
-  </label>
-
-  <label>Work Mode
-    <select name="work_mode">
-      <option value="">Unknown</option>
-      {{range .WorkModes}}
-        <option value="{{.}}" {{if eq $.App.WorkMode .}}selected{{end}}>{{.}}</option>
-      {{end}}
-    </select>
-  </label>
-  <label>Source
-    <input type="text" name="source" value="{{.App.Source}}" placeholder="company_portal, campus, referral">
-  </label>
-
-  <label>Job Link
-    <input type="url" name="job_link" value="{{.App.JobLink}}">
-  </label>
-  <label>Company Website
-    <input type="url" name="company_site" value="{{.App.CompanySite}}">
-  </label>
-
-  <label>Package / Compensation
-    <input type="text" name="package" value="{{.App.Package}}">
-  </label>
-  <label>Email Used
-    <input type="text" name="email_used" value="{{.App.EmailUsed}}">
-  </label>
-
-  <label>Saved Date
-    <input type="date" name="saved_date" value="{{.App.SavedDate}}">
-  </label>
-  <label>Applied Date
-    <input type="date" name="applied_date" value="{{.App.AppliedDate}}">
-  </label>
-  <label>Expiry / Deadline
-    <input type="date" name="expiry_date" value="{{.App.ExpiryDate}}">
-  </label>
 
   <label class="span-2">Job Description (pasted text)
-    <textarea name="jd_text" rows="10" placeholder="Paste the job description here. Unknown fields above can be left blank.">{{.App.JDText}}</textarea>
+    <textarea name="jd_text" rows="10" placeholder="Paste the job description here. Everything below is optional.">{{.App.JDText}}</textarea>
   </label>
 
-  <label class="span-2">Notes
-    <textarea name="notes" rows="3">{{.App.Notes}}</textarea>
-  </label>
+  <details class="more-details span-2">
+    <summary>More details (optional)</summary>
+    <div class="form-grid details-inner">
+      <label>Type
+        <select name="type">
+          <option value="">Unknown</option>
+          {{range .Types}}
+            <option value="{{.}}" {{if eq $.App.Type .}}selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+      </label>
+      <label>Work Mode
+        <select name="work_mode">
+          <option value="">Unknown</option>
+          {{range .WorkModes}}
+            <option value="{{.}}" {{if eq $.App.WorkMode .}}selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+      </label>
+      <label>Source
+        <input type="text" name="source" value="{{.App.Source}}" placeholder="tpc, company_portal, referral">
+      </label>
+      <label>Package / Compensation
+        <input type="text" name="package" value="{{.App.Package}}">
+      </label>
+      <label>Job Link
+        <input type="url" name="job_link" value="{{.App.JobLink}}">
+      </label>
+      <label>Company Website
+        <input type="url" name="company_site" value="{{.App.CompanySite}}">
+      </label>
+      <label>Email Used
+        <input type="text" name="email_used" value="{{.App.EmailUsed}}">
+      </label>
+      <label>Saved Date
+        <input type="date" name="saved_date" value="{{.App.SavedDate}}">
+      </label>
+      <label>Applied Date
+        <input type="date" name="applied_date" value="{{.App.AppliedDate}}">
+      </label>
+      <label>Expiry / Deadline
+        <input type="date" name="expiry_date" value="{{.App.ExpiryDate}}">
+      </label>
+      <label class="span-2">Notes
+        <textarea name="notes" rows="3">{{.App.Notes}}</textarea>
+      </label>
+    </div>
+  </details>
 
   <div class="span-2 actions">
     <button class="btn btn-primary" type="submit">Save Application</button>

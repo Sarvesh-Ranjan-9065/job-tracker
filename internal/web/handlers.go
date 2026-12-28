@@ -1,15 +1,19 @@
 package web
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 
 	"job-tracker/internal/personal"
 	"job-tracker/internal/profile"
+	"job-tracker/internal/resume"
 	"job-tracker/internal/store"
 	"job-tracker/internal/tailor"
 )
@@ -19,12 +23,14 @@ type pageMeta struct {
 	CSRFToken string
 	Notice    string
 	Error     string
+	Wide      bool
 }
 
 type applicationsView struct {
 	pageMeta
 	Applications []store.Application
 	Filter       store.ApplicationFilter
+	Tracks       []string
 	Statuses     []string
 	Types        []string
 	WorkModes    []string
@@ -33,6 +39,7 @@ type applicationsView struct {
 type applicationNewView struct {
 	pageMeta
 	App       store.Application
+	Tracks    []string
 	Statuses  []string
 	Types     []string
 	WorkModes []string
@@ -43,6 +50,7 @@ type applicationDetailView struct {
 	App            store.Application
 	Documents      []store.Document
 	History        []store.StatusChange
+	Tracks         []string
 	Statuses       []string
 	Types          []string
 	WorkModes      []string
@@ -58,7 +66,10 @@ type draftReviewView struct {
 	OtherSubmittedDocID   int64
 	HasPDF                bool
 	HasTeX                bool
+	HasPdftoppm           bool
 	StatusCanEdit         bool
+	InitialTab            string
+	PageNumbers           []int
 	SubmittedConfirmError string
 }
 
@@ -101,6 +112,7 @@ func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleListApplications(w http.ResponseWriter, r *http.Request) {
 	csrf := s.ensureCSRFCookie(w, r)
 	filter := store.ApplicationFilter{
+		Track:    strings.TrimSpace(r.URL.Query().Get("track")),
 		Query:    strings.TrimSpace(r.URL.Query().Get("q")),
 		Status:   strings.TrimSpace(r.URL.Query().Get("status")),
 		Type:     strings.TrimSpace(r.URL.Query().Get("type")),
@@ -122,6 +134,7 @@ func (s *Server) handleListApplications(w http.ResponseWriter, r *http.Request) 
 		},
 		Applications: apps,
 		Filter:       filter,
+		Tracks:       store.ValidTracks,
 		Statuses:     store.ValidStatuses,
 		Types:        store.ValidTypes,
 		WorkModes:    store.ValidWorkModes,
@@ -130,12 +143,17 @@ func (s *Server) handleListApplications(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleNewApplicationForm(w http.ResponseWriter, r *http.Request) {
 	csrf := s.ensureCSRFCookie(w, r)
+	defaultTrack := strings.TrimSpace(r.URL.Query().Get("track"))
+	if defaultTrack != "on_campus" && defaultTrack != "off_campus" {
+		defaultTrack = "off_campus"
+	}
 	s.render(w, "application_new.html", applicationNewView{
 		pageMeta: pageMeta{
 			Title:     "New Application",
 			CSRFToken: csrf,
 		},
-		App:       store.Application{Status: "saved"},
+		App:       store.Application{Status: "saved", Track: defaultTrack},
+		Tracks:    store.ValidTracks,
 		Statuses:  store.ValidStatuses,
 		Types:     store.ValidTypes,
 		WorkModes: store.ValidWorkModes,
@@ -148,6 +166,7 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	app := &store.Application{
+		Track:       r.PostFormValue("track"),
 		Company:     r.PostFormValue("company"),
 		Role:        r.PostFormValue("role"),
 		JobLink:     r.PostFormValue("job_link"),
@@ -176,6 +195,7 @@ func (s *Server) handleCreateApplication(w http.ResponseWriter, r *http.Request)
 				Error:     err.Error(),
 			},
 			App:       *app,
+			Tracks:    store.ValidTracks,
 			Statuses:  store.ValidStatuses,
 			Types:     store.ValidTypes,
 			WorkModes: store.ValidWorkModes,
@@ -232,6 +252,7 @@ func (s *Server) handleApplicationDetail(w http.ResponseWriter, r *http.Request)
 		App:            *app,
 		Documents:      docs,
 		History:        history,
+		Tracks:         store.ValidTracks,
 		Statuses:       store.ValidStatuses,
 		Types:          store.ValidTypes,
 		WorkModes:      store.ValidWorkModes,
@@ -251,6 +272,7 @@ func (s *Server) handleUpdateApplication(w http.ResponseWriter, r *http.Request)
 	}
 	app := &store.Application{
 		ID:          id,
+		Track:       r.PostFormValue("track"),
 		Company:     r.PostFormValue("company"),
 		Role:        r.PostFormValue("role"),
 		JobLink:     r.PostFormValue("job_link"),
@@ -488,6 +510,28 @@ func (s *Server) handleDraftReview(w http.ResponseWriter, r *http.Request) {
 
 	hasPDF := s.draftFileExists(doc.PDFPath)
 	hasTeX := s.draftFileExists(doc.TexPath)
+	_, ppmErr := exec.LookPath("pdftoppm")
+	hasPdftoppm := ppmErr == nil
+	pageCount := draft.Pages
+	if pageCount < 1 && hasPDF {
+		pageCount = 1
+	}
+	var pageNumbers []int
+	for i := 1; i <= pageCount; i++ {
+		pageNumbers = append(pageNumbers, i)
+	}
+	if draft.RawTeX == "" && hasTeX {
+		if absTex, aErr := s.safeDraftAbsPath(doc.TexPath); aErr == nil {
+			if rawBytes, rErr := os.ReadFile(absTex); rErr == nil {
+				draft.RawTeX = string(rawBytes)
+			}
+		}
+	}
+
+	initialTab := "structured"
+	if r.URL.Query().Get("tab") == "raw" || draft.RawMode {
+		initialTab = "raw"
+	}
 
 	csrf := s.ensureCSRFCookie(w, r)
 	s.render(w, "draft_review.html", draftReviewView{
@@ -496,6 +540,7 @@ func (s *Server) handleDraftReview(w http.ResponseWriter, r *http.Request) {
 			CSRFToken: csrf,
 			Notice:    r.URL.Query().Get("notice"),
 			Error:     r.URL.Query().Get("error"),
+			Wide:      true,
 		},
 		App:                 *app,
 		Doc:                 *doc,
@@ -504,7 +549,10 @@ func (s *Server) handleDraftReview(w http.ResponseWriter, r *http.Request) {
 		OtherSubmittedDocID: otherSubmittedID,
 		HasPDF:              hasPDF,
 		HasTeX:              hasTeX,
+		HasPdftoppm:         hasPdftoppm,
 		StatusCanEdit:       !doc.Submitted,
+		InitialTab:          initialTab,
+		PageNumbers:         pageNumbers,
 	})
 }
 
@@ -564,19 +612,6 @@ func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 	updated.SelectedSkillIDs = r.PostForm["skill_ids"]
 	updated.SelectedAchievementIDs = r.PostForm["ach_ids"]
 
-	// Preserve existing bold spans only when bullet text was not modified manually.
-	oldSpans := make(map[string][]profile.TextSpan)
-	for _, entry := range existing.Experience {
-		for _, b := range entry.Bullets {
-			oldSpans[b.ID] = b.Spans
-		}
-	}
-	for _, entry := range existing.Projects {
-		for _, b := range entry.Bullets {
-			oldSpans[b.ID] = b.Spans
-		}
-	}
-
 	selectedBullets := toSet(r.PostForm["bullet_ids"])
 	selectedItems := toSet(r.PostForm["item_ids"])
 
@@ -590,9 +625,6 @@ func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 				if text != "" {
 					entries[i].Bullets[j].Text = text
 				}
-				if sp, ok := oldSpans[bid]; ok && spansPlainText(sp) == entries[i].Bullets[j].Text {
-					entries[i].Bullets[j].Spans = sp
-				}
 			}
 		}
 	}
@@ -603,15 +635,114 @@ func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 
 	relTex, relPDF, hash, err := s.compileDraftArtifact(r.Context(), doc.ApplicationID, doc.ID, master, pStore, &updated)
 	if err != nil {
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
 		http.Redirect(w, r, fmt.Sprintf("/drafts/%d?error=%s", docID, urlQueryEscape(err.Error())), http.StatusSeeOther)
 		return
 	}
 	draftJSON, err := marshalDraft(updated)
 	if err != nil {
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
 		http.Error(w, "failed to serialize draft: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
+	doc.TexPath = relTex
+	doc.PDFPath = relPDF
+	doc.ContentHash = hash
+	doc.DraftJSON = draftJSON
+	if err := s.store.UpdateDocumentDraft(r.Context(), doc); err != nil {
+		if errors.Is(err, store.ErrDocumentLocked) {
+			if wantsJSON(r) {
+				writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "draft is submitted and locked"})
+				return
+			}
+			http.Error(w, "draft is submitted and locked", http.StatusConflict)
+			return
+		}
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		http.Error(w, "failed to update draft: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if wantsJSON(r) {
+		writeCompileJSON(w, doc, updated)
+		return
+	}
+
+	msg := "Draft saved and recompiled"
+	if updated.CompileError != "" {
+		http.Redirect(w, r, fmt.Sprintf("/drafts/%d?error=%s", docID, urlQueryEscape("saved .tex but PDF compile failed: "+updated.CompileError)), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/drafts/%d?notice=%s", docID, urlQueryEscape(msg)), http.StatusSeeOther)
+}
+
+func (s *Server) handleSaveRawDraft(w http.ResponseWriter, r *http.Request) {
+	docID, err := parseID(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "invalid draft id", http.StatusBadRequest)
+		return
+	}
+	doc, err := s.store.GetDocument(r.Context(), docID)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "failed to load draft: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if doc.Submitted {
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "draft is submitted and locked"})
+			return
+		}
+		http.Error(w, "draft is submitted and locked", http.StatusConflict)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form data", http.StatusBadRequest)
+		return
+	}
+	rawTeX := r.PostFormValue("raw_tex")
+	if strings.TrimSpace(rawTeX) == "" {
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "raw LaTeX source cannot be empty"})
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/drafts/%d?error=%s", docID, urlQueryEscape("raw LaTeX source cannot be empty")), http.StatusSeeOther)
+		return
+	}
+
+	existing, err := unmarshalDraft(doc.DraftJSON)
+	if err != nil {
+		http.Error(w, "failed to decode existing draft: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	relTex, relPDF, hash, err := s.compileRawDraftArtifact(r.Context(), doc.ApplicationID, doc.ID, rawTeX, &existing)
+	if err != nil {
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/drafts/%d?error=%s", docID, urlQueryEscape(err.Error())), http.StatusSeeOther)
+		return
+	}
+	draftJSON, err := marshalDraft(existing)
+	if err != nil {
+		http.Error(w, "failed to serialize draft: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	doc.TexPath = relTex
 	doc.PDFPath = relPDF
 	doc.ContentHash = hash
@@ -625,12 +756,275 @@ func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	msg := "Draft saved and recompiled"
-	if updated.CompileError != "" {
-		http.Redirect(w, r, fmt.Sprintf("/drafts/%d?error=%s", docID, urlQueryEscape("saved .tex but PDF compile failed: "+updated.CompileError)), http.StatusSeeOther)
+	if wantsJSON(r) {
+		writeCompileJSON(w, doc, existing)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/drafts/%d?notice=%s", docID, urlQueryEscape(msg)), http.StatusSeeOther)
+	if existing.CompileError != "" {
+		http.Redirect(w, r, fmt.Sprintf("/drafts/%d?tab=raw&error=%s", docID, urlQueryEscape("saved raw .tex but PDF compile failed: "+existing.CompileError)), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/drafts/%d?tab=raw&notice=%s", docID, urlQueryEscape("Raw LaTeX compiled")), http.StatusSeeOther)
+}
+
+func (s *Server) handleRefineDraft(w http.ResponseWriter, r *http.Request) {
+	docID, err := parseID(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid draft id"})
+		return
+	}
+	doc, err := s.store.GetDocument(r.Context(), docID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "draft not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if doc.Submitted {
+		writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "draft is submitted and locked"})
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid form data"})
+		return
+	}
+
+	instruction := strings.TrimSpace(r.PostFormValue("instruction"))
+	if instruction == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "enter a short refinement instruction"})
+		return
+	}
+	scope := strings.TrimSpace(r.PostFormValue("scope"))
+	if scope == "" {
+		scope = "all"
+	}
+
+	app, err := s.store.GetApplication(r.Context(), doc.ApplicationID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	master, err := profile.Load(s.cfg.ProfilePath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	pStore, err := personal.Load(s.cfg.PersonalPath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	existing, err := unmarshalDraft(doc.DraftJSON)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+
+	targets := collectRefineTargets(existing, scope, r)
+	if len(targets) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "no matching bullets found for selected scope"})
+		return
+	}
+
+	s.stopMu.Lock()
+	factory := s.refinerFactory
+	s.stopMu.Unlock()
+
+	var refiner tailor.Refiner
+	if factory != nil {
+		refiner, err = factory()
+	} else {
+		var provider tailor.Provider
+		provider, err = tailor.NewProviderFromEnv()
+		if err == nil {
+			var ok bool
+			refiner, ok = provider.(tailor.Refiner)
+			if !ok {
+				err = fmt.Errorf("configured provider does not support one-shot refinement")
+			}
+		}
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "model provider not configured: " + err.Error()})
+		return
+	}
+
+	req := tailor.PrepareRefineRequest(app.JDText, instruction, targets, pStore.RedactionTerms()...)
+	resp, model, err := refiner.Refine(r.Context(), req)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "refine failed: " + err.Error()})
+		return
+	}
+
+	validated := tailor.ValidateRefineResponse(master, targets, resp)
+	type refineItem struct {
+		ID       string           `json:"id"`
+		Original string           `json:"original"`
+		Current  string           `json:"current"`
+		Text     string           `json:"text"`
+		Warnings []tailor.Warning `json:"warnings,omitempty"`
+	}
+	items := make([]refineItem, 0, len(validated))
+	for _, v := range validated {
+		markup := profileSpansToMarkup(v.Spans)
+		if markup == "" {
+			markup = v.Text
+		}
+		items = append(items, refineItem{
+			ID:       v.ID,
+			Original: v.Original,
+			Current:  v.Current,
+			Text:     markup,
+			Warnings: v.Warnings,
+		})
+	}
+
+	// Intentionally stateless: nothing is persisted to SQLite.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"model":    model,
+		"rewrites": items,
+		"notes":    resp.Notes,
+	})
+}
+
+func collectRefineTargets(draft DraftPayload, scope string, r *http.Request) []tailor.RefineTarget {
+	var targets []tailor.RefineTarget
+	addEntry := func(entry DraftEntry) {
+		for _, b := range entry.Bullets {
+			include := false
+			switch {
+			case scope == "all":
+				include = entry.Selected && b.Selected
+			case scope == entry.ID:
+				include = true
+			case scope == b.ID:
+				include = true
+			}
+			if !include {
+				continue
+			}
+			current := strings.TrimSpace(r.PostFormValue("bullet_text_" + b.ID))
+			if current == "" {
+				current = b.Text
+			}
+			targets = append(targets, tailor.RefineTarget{
+				ID:       b.ID,
+				Original: b.Original,
+				Current:  resume.StripInlineMarkup(current),
+			})
+		}
+	}
+	for _, e := range draft.Experience {
+		addEntry(e)
+	}
+	for _, p := range draft.Projects {
+		addEntry(p)
+	}
+	return targets
+}
+
+func (s *Server) handleDeleteDraft(w http.ResponseWriter, r *http.Request) {
+	docID, err := parseID(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "invalid draft id", http.StatusBadRequest)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form data", http.StatusBadRequest)
+		return
+	}
+	doc, err := s.store.GetDocument(r.Context(), docID)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "failed to load draft: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if doc.Submitted && r.PostFormValue("confirmed") != "yes" {
+		http.Redirect(w, r, fmt.Sprintf("/drafts/%d?error=%s", docID, urlQueryEscape("explicit confirmation required to delete a submitted draft")), http.StatusSeeOther)
+		return
+	}
+
+	deleted, err := s.store.DeleteDocument(r.Context(), docID)
+	if err != nil {
+		http.Error(w, "failed to delete draft: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.removeDraftFiles(deleted)
+	http.Redirect(w, r, fmt.Sprintf("/applications/%d?notice=Draft+%d+deleted", deleted.ApplicationID, deleted.ID), http.StatusSeeOther)
+}
+
+func (s *Server) handleDeleteApplication(w http.ResponseWriter, r *http.Request) {
+	appID, err := parseID(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "invalid application id", http.StatusBadRequest)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form data", http.StatusBadRequest)
+		return
+	}
+	if r.PostFormValue("confirmed") != "yes" {
+		http.Redirect(w, r, fmt.Sprintf("/applications/%d?error=%s", appID, urlQueryEscape("confirm deletion checkbox before deleting this application")), http.StatusSeeOther)
+		return
+	}
+
+	if _, err := s.store.DeleteApplication(r.Context(), appID); errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		http.Error(w, "failed to delete application: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.removeAppDraftDir(appID)
+	http.Redirect(w, r, "/?notice=Application+deleted", http.StatusSeeOther)
+}
+
+func wantsJSON(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Accept"), "application/json")
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeCompileJSON(w http.ResponseWriter, doc *store.Document, draft DraftPayload) {
+	bulletWarnings := make(map[string][]tailor.Warning)
+	for _, entry := range draft.Experience {
+		for _, b := range entry.Bullets {
+			bulletWarnings[b.ID] = b.Warnings
+		}
+	}
+	for _, entry := range draft.Projects {
+		for _, b := range entry.Bullets {
+			bulletWarnings[b.ID] = b.Warnings
+		}
+	}
+	shortHash := doc.ContentHash
+	if len(shortHash) > 10 {
+		shortHash = shortHash[:10]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":              draft.CompileError == "",
+		"compile_error":   draft.CompileError,
+		"page_warning":    draft.PageWarning,
+		"dropped_ids":     draft.DroppedIDs,
+		"pages":           draft.Pages,
+		"max_pages":       draft.MaxPages,
+		"short_hash":      shortHash,
+		"has_pdf":         doc.PDFPath != "",
+		"raw_mode":        draft.RawMode,
+		"raw_tex":         draft.RawTeX,
+		"bullet_warnings": bulletWarnings,
+	})
 }
 
 func (s *Server) handleSubmitDraft(w http.ResponseWriter, r *http.Request) {
@@ -693,6 +1087,62 @@ func (s *Server) handleDraftPDF(w http.ResponseWriter, r *http.Request) {
 	s.serveDraftFile(w, r, true)
 }
 
+// handleDraftPagePNG renders a single page of a draft PDF to PNG via pdftoppm
+// so the web UI can display a clean custom viewer without browser PDF.js toolbars.
+func (s *Server) handleDraftPagePNG(w http.ResponseWriter, r *http.Request) {
+	docID, err := parseID(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "invalid draft id", http.StatusBadRequest)
+		return
+	}
+	pageRaw := strings.TrimSuffix(r.PathValue("page"), ".png")
+	pageNum, err := strconv.Atoi(pageRaw)
+	if err != nil || pageNum < 1 || pageNum > 20 {
+		http.Error(w, "invalid page number", http.StatusBadRequest)
+		return
+	}
+
+	doc, err := s.store.GetDocument(r.Context(), docID)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "failed to load draft: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	absPath, err := s.safeDraftAbsPath(doc.PDFPath)
+	if err != nil {
+		http.Error(w, "invalid draft file path", http.StatusForbidden)
+		return
+	}
+	if _, err := os.Stat(absPath); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	ppmBin, err := exec.LookPath("pdftoppm")
+	if err != nil {
+		http.Error(w, "pdftoppm not available", http.StatusServiceUnavailable)
+		return
+	}
+
+	pageStr := strconv.Itoa(pageNum)
+	// Omitting the output root causes pdftoppm to stream PNG bytes directly to stdout.
+	cmd := exec.CommandContext(r.Context(), ppmBin, "-png", "-r", "180", "-f", pageStr, "-l", pageStr, "-singlefile", absPath)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		http.Error(w, "failed to render PDF page: "+strings.TrimSpace(stderr.String()), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(stdout.Bytes())
+}
+
 func (s *Server) handleDraftTeX(w http.ResponseWriter, r *http.Request) {
 	s.serveDraftFile(w, r, false)
 }
@@ -715,9 +1165,11 @@ func (s *Server) serveDraftFile(w http.ResponseWriter, r *http.Request, pdf bool
 
 	rel := doc.TexPath
 	contentType := "text/plain; charset=utf-8"
+	ext := "tex"
 	if pdf {
 		rel = doc.PDFPath
 		contentType = "application/pdf"
+		ext = "pdf"
 	}
 
 	absPath, err := s.safeDraftAbsPath(rel)
@@ -730,11 +1182,15 @@ func (s *Server) serveDraftFile(w http.ResponseWriter, r *http.Request, pdf bool
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
+	if r.URL.Query().Get("download") == "1" {
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="resume_draft_%d.%s"`, doc.ID, ext))
+	}
 	http.ServeFile(w, r, absPath)
 }
 
 func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
 	filter := store.ApplicationFilter{
+		Track:    strings.TrimSpace(r.URL.Query().Get("track")),
 		Query:    strings.TrimSpace(r.URL.Query().Get("q")),
 		Status:   strings.TrimSpace(r.URL.Query().Get("status")),
 		Type:     strings.TrimSpace(r.URL.Query().Get("type")),
